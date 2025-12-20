@@ -109,7 +109,7 @@ public static class ReturnToMapTimer
         if (pressed)
         {
             counter++;
-            if (counter >= RTM_FADEOUT_FRAMES)
+            if (counter > RTM_FADEOUT_FRAMES)
             {
                 pressed = false;
                 counter = 0;

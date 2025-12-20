@@ -84,7 +84,7 @@ public static class StreakCounter
     private static void AddState()
     {
         State.AddFirst(Cur.Clone());
-        if (State.Count > 32) {
+        if (State.Count > 100) {
             State.RemoveLast();
         }
     }
