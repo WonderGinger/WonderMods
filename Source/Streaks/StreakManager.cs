@@ -1,19 +1,19 @@
 using Celeste.Mod.WonderMods.Integration;
-using Celeste.Mod.SpeedrunTool;
-using Celeste.Mod.SpeedrunTool.RoomTimer;
+using Celeste.Mod.WonderMods.StreakSessions;
 using Monocle;
 
 namespace Celeste.Mod.WonderMods.Streaks;
 
-/// Counts the runs read from the room timer, when the savestate is loaded.
+/// Sends runs, and Undo, to the streak session, else to the free streak counter. A session
+/// counts a run when it finishes, the free counter when the savestate is loaded.
 public static class StreakManager
 {
     static readonly RunReader runs = new(() => RoomTimerIntegration.RoomTimerIsCompleted(), () => RoomTimerIntegration.GetRoomTime(),
         () => Engine.Scene is Level { Completed: true } or Level { TimerStopped: true });
-    static Run? ended;
+    static Run? ended;   // for the free counter
 
+    static bool InSession => StreakSessionsManager.Session is { Parked: false };
     static bool CounterOn => WonderModsModule.Settings.StreakCounter;
-    static bool TimerOn => SpeedrunToolSettings.Instance is { Enabled: true, RoomTimerType: not RoomTimerType.Off };
 
     /// Every frame in a level.
     public static void Update() => Ended(runs.Update());
@@ -27,37 +27,45 @@ public static class StreakManager
         ended = null;
     }
 
-    static void Ended(Run? run) => ended = run ?? ended;
-
-    /// Counts the run the load ended, unless the room timer is off: SpeedrunTool goes on timing
-    /// without showing it.
-    public static void OnLoaded()
+    static void Ended(Run? run)
     {
-        if (CounterOn && TimerOn && ended is Run r)
+        if (run is not Run r) return;
+        if (InSession) StreakSessionsManager.OnRun(r);
+        else ended = r;
+    }
+
+    /// The free counter counts the run the load ended, unless the room timer is off: SpeedrunTool
+    /// goes on timing without showing it.
+    public static void OnLoaded(Level level)
+    {
+        if (CounterOn && SessionTimer.On && !InSession && ended is Run r)
         {
             if (r.Completed) StreakCounter.Add();
             else StreakCounter.ResetCount();
         }
-        StartRun();
+        StartRun(level);
     }
 
-    public static void OnSaved() => StartRun();
+    public static void OnSaved(Level level) => StartRun(level);
 
-    static void StartRun()
+    static void StartRun(Level level)
     {
         ended = null;
+        StreakSessionsManager.OnSavestate(level);
         runs.Start();
     }
 
-    /// A new or cleared savestate starts the counter over.
+    /// A new or cleared savestate starts the free counter over.
     public static void OnCleared()
     {
         CancelRun();
         StreakCounter.Reset();
+        StreakSessionsManager.OnSavestateCleared();
     }
 
     public static void Undo()
     {
-        if (CounterOn) StreakCounter.UndoCount();
+        if (InSession) StreakSessionsManager.Undo();
+        else if (CounterOn) StreakCounter.UndoCount();
     }
 }

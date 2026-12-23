@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Unit tests for the game-free core: reading runs.   dotnet test Tests
+    Unit tests for the streak sessions' game-free core (Source/StreakSessions/Core):
+    lists, times, sessions, rounds, the log, and reading runs.   dotnet test Tests
   -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
@@ -17,5 +18,9 @@
   <ItemGroup>
     <Compile Include="..\Source\StreakSessions\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
     <Compile Include="..\Source\Streaks\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <!-- the YamlDotNet that Everest ships next to Celeste.dll -->
+    <Reference Include="YamlDotNet"><HintPath>..\..\..\YamlDotNet.dll</HintPath></Reference>
+    <EmbeddedResource Include="..\Source\StreakSessions\Quicksaves\*.qs" Link="Quicksaves\%(Filename)%(Extension)" LogicalName="StreakQuicksaves.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Source\StreakSessions\Categories\*.yaml" Link="Categories\%(Filename)%(Extension)" LogicalName="StreakCategories.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

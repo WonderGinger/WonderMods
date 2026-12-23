@@ -10,6 +10,15 @@ public static class RoomTimerIntegration
     public static Func<long> GetRoomTime;
 }
 
+/// QuickTools (Everest name QuicksaveMod). These aren't in a QuickTools release yet, so
+/// they're null unless QuickTools is built with them.
+[ModImportName("QuickTools")]
+public static class QuickToolsIntegration
+{
+    public static Func<string, bool> LoadQuicksave;
+    public static Func<string, string, bool> LoadQuicksaveText;
+}
+
 [ModImportName("SpeedrunTool.SaveLoad")]
 public static class SaveLoadIntegration
 {

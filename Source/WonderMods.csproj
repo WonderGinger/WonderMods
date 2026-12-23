@@ -26,9 +26,7 @@
         <PackageReference Include="CelesteMod.Publicizer" Version="*" CelesteAssembly="$(CelestePrefix)\Celeste.dll" />
         <Reference Include="$(CelestePrefix)\MMHOOK_Celeste.dll" Private="false" />
         <Reference Include="$(CelestePrefix)\FNA.dll" Private="false" />
-        <Reference Include="Celeste">
-          <HintPath>..\..\..\Celeste.dll</HintPath>
-        </Reference>
+        <Reference Include="$(CelestePrefix)\YamlDotNet.dll" Private="false" />
         <Reference Include="SpeedrunTool">
           <HintPath>..\..\Celeste.SpeedrunTool\SpeedrunTool\bin\Release\net8.0\SpeedrunTool.dll</HintPath>
         </Reference>
@@ -46,6 +44,13 @@
         <PackageMod Files="@(FilesToPackage)" OutputPath="..\WonderMods.zip" />
     </Target>
     
+    <ItemGroup>
+        <!-- the streak categories players choose from -->
+        <EmbeddedResource Include="StreakSessions\Categories\*.yaml" LogicalName="StreakCategories.%(Filename)%(Extension)" />
+        <!-- the presets' quicksaves, loaded from here through QuickTools -->
+        <EmbeddedResource Include="StreakSessions\Quicksaves\*.qs" LogicalName="StreakQuicksaves.%(Filename)%(Extension)" />
+    </ItemGroup>
+
     <PropertyGroup>
         <PathMap>$(MSBuildProjectDirectory)=WonderMods/</PathMap>
     </PropertyGroup>

@@ -1,8 +1,10 @@
 - Name: WonderMods
-  Version: 0.2.2
+  Version: 0.3.0-test6
   DLL: bin/WonderMods.dll
   Dependencies:
     - Name: Everest
       Version: 1.5935
     - Name: SpeedrunTool
       Version: 3.29.7
+    - Name: QuicksaveMod
+      Version: 1.1.0

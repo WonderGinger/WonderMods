@@ -1,0 +1,338 @@
+# The Any% streak category, shipped with WonderMods: its segments, their setups and routes.
+# Players don't edit this; their choices go in plans. Fields: WonderMods docs/streak-sessions.md.
+Id: any%
+Title: Any%
+Defaults: {Target: 5, TimeLimit: 60x goal}
+Sheet: asides, bsides
+Routes:
+- Choice: Reflection
+  Options:
+    6B: [Hollows (cassette), 6b Start, 6b Reflection, 6b Rock Bottom, Reprieve]
+    6A: [Hollows, 6a Reflection, 6a Rock Bottom, Resolution]
+  Default: 6B
+- Choice: 3000m split
+  Options:
+    3000m: [3000m]
+    3000m split: [Downdraft, Updraft, Nodraft]
+Checkpoints:
+
+# ── Prologue ────────────────────────────────────────────────────────────────
+# The room timer misses the untimed start of Prologue (1.037). Its end is timed with Skip Cutscene Split (Some Split Buttons).
+- Name: Prologue
+  Chapter: Prologue
+  Start: Start
+  SheetRow: Granny
+  Offset: 1.037 s
+  Timer: current room
+  Rooms: 4
+  StartRoom: '0'
+  Quicksave: prologue-granny
+
+# ── Forsaken City (1A) ──────────────────────────────────────────────────────
+- Name: 1a Start
+  Chapter: 1A
+  Start: Start
+  Timer: current room
+  Rooms: 6
+  StartRoom: '1'
+  Quicksave: 1a-start
+- Name: Crossing
+  Chapter: 1A
+  Start: Crossing
+  StartRoom: '5'
+  Timer: next room
+  Rooms: 8
+  Quicksave: 1a-crossing
+- Name: Chasm
+  Chapter: 1A
+  Start: Chasm
+  StartRoom: '9'
+  Timer: next room
+  Rooms: 6
+  Quicksave: 1a-chasm
+
+# ── Old Site (2A) ───────────────────────────────────────────────────────────
+# (Wake Up isn't here: it's a fixed cutscene with nothing to practise.)
+- Name: 2a Start
+  Chapter: 2A
+  Start: Start
+  Timer: current room
+  Rooms: 12
+  StartRoom: 'start'
+  Quicksave: 2a-start
+- Name: Intervention
+  Chapter: 2A
+  Start: Intervention
+  StartRoom: '3x'
+  Timer: next room
+  Rooms: 13
+  Quicksave: 2a-intervention
+- Name: Awake
+  Chapter: 2A
+  Start: Awake
+  StartRoom: 'end_0'
+  Timer: current room
+  Rooms: 8
+  Quicksave: 2a-awake
+
+# ── Celestial Resort (3A) ───────────────────────────────────────────────────
+- Name: 3a Start
+  Chapter: 3A
+  Start: Start
+  Timer: current room
+  Rooms: 20
+  StartRoom: 's0'
+  Quicksave: 3a-start
+- Name: Huge Mess
+  Chapter: 3A
+  Start: Huge Mess
+  StartRoom: '07-a'
+  Timer: next room
+  Rooms: 26
+  Quicksave: 3a-huge-mess
+- Name: Elevator Shaft
+  Chapter: 3A
+  Start: Elevator Shaft
+  StartRoom: '09-b'
+  Timer: next room
+  Rooms: 5
+  Quicksave: 3a-elevator-shaft
+- Name: Presidential Suite
+  Chapter: 3A
+  Start: Presidential Suite
+  StartRoom: '02-d'
+  Timer: next room
+  Rooms: 9
+  Quicksave: 3a-presidential-suite
+
+# ── Golden Ridge (4A) ───────────────────────────────────────────────────────
+- Name: 4a Start
+  Chapter: 4A
+  Start: Start
+  Timer: current room
+  Rooms: 11
+  StartRoom: 'a-00'
+  Quicksave: 4a-start
+- Name: Shrine
+  Chapter: 4A
+  Start: Shrine
+  StartRoom: 'a-09'
+  Timer: next room
+  Rooms: 5
+  Quicksave: 4a-shrine
+- Name: Old Trail
+  Chapter: 4A
+  Start: Old Trail
+  StartRoom: 'b-08'
+  Timer: next room
+  Rooms: 8
+  Quicksave: 4a-old-trail
+- Name: Cliff Face
+  Chapter: 4A
+  Start: Cliff Face
+  StartRoom: 'c-08'
+  Timer: next room
+  Rooms: 11
+  Quicksave: 4a-cliff-face
+
+# ── Mirror Temple: 5A to the cassette, then 5B ──────────────────────────────
+- Name: 5a Start
+  Chapter: 5A
+  Start: Start
+  Timer: current room
+  Rooms: 10
+  StartRoom: 'a-00b'
+  Quicksave: 5a-start
+- Name: Depths (cassette)
+  Chapter: 5A
+  Start: Depths
+  StartRoom: 'a-13'
+  SheetRow: Depths 📼 RTM
+  Timer: next room
+  Rooms: 8
+  Quicksave: 5a-depths-cassette
+- Name: 5b Start
+  Chapter: 5B
+  Start: Start
+  Timer: current room
+  Rooms: 4
+  StartRoom: 'start'
+  Quicksave: 5b-start
+- Name: Central Chamber
+  Chapter: 5B
+  Start: Central Chamber
+  StartRoom: 'a-02'
+  Timer: next room
+  Rooms: 8
+  Quicksave: 5b-central-chamber
+- Name: Through the Mirror
+  Chapter: 5B
+  Start: Through the Mirror
+  Timer: current room
+  Rooms: 5
+  StartRoom: 'c-00'
+  Quicksave: 5b-through-the-mirror
+- Name: Mix Master
+  Chapter: 5B
+  Start: Mix Master
+  StartRoom: 'c-04'
+  Timer: next room
+  Rooms: 6
+  Quicksave: 5b-mix-master
+
+# ── Reflection ──────────────────────────────────────────────────────────────
+- Name: 6a Start
+  Chapter: 6A
+  Start: Start
+  Timer: current room
+  Rooms: 1
+  StartRoom: 'start'
+  Quicksave: 6a-start
+- Name: Lake
+  Chapter: 6A
+  Start: Lake
+  Timer: next room
+  Rooms: 5
+  StartRoom: 'start'
+  Quicksave: 6a-lake
+- Name: Hollows (cassette)
+  Chapter: 6A
+  Start: Hollows
+  StartRoom: '02b'
+  SheetRow: Hollows 📼 RTM
+  Timer: next room
+  Rooms: 2
+  Quicksave: 6a-hollows-cassette
+- Name: 6b Start
+  Chapter: 6B
+  Start: Start
+  Timer: current room
+  Rooms: 7
+  StartRoom: 'a-00'
+  Quicksave: 6b-start
+- Name: 6b Reflection
+  Chapter: 6B
+  Start: Reflection
+  StartRoom: 'a-06'
+  SheetRow: Falling
+  Timer: next room
+  Rooms: 10
+  Quicksave: 6b-falling
+- Name: 6b Rock Bottom
+  Chapter: 6B
+  Start: Rock Bottom
+  StartRoom: 'b-10'
+  SheetRow: Rock Bottom
+  Timer: next room
+  Rooms: 5
+  Quicksave: 6b-rock-bottom
+- Name: Reprieve
+  Chapter: 6B
+  Start: Reprieve
+  StartRoom: 'c-04'
+  Timer: next room
+  Rooms: 6
+  Quicksave: 6b-reprieve
+- Name: Hollows
+  Chapter: 6A
+  Start: Hollows
+  StartRoom: '02b'
+  Timer: next room
+  Rooms: 17
+  Quicksave: 6a-hollows
+- Name: 6a Reflection
+  Chapter: 6A
+  Start: Reflection
+  StartRoom: '20'
+  SheetRow: Reflection
+  Timer: next room
+  Rooms: 5
+  Quicksave: 6a-reflection
+- Name: 6a Rock Bottom
+  Chapter: 6A
+  SheetRow: Rock Bottom
+  Start: Rock Bottom
+  StartRoom: 'b-03'
+  Timer: next room
+  Rooms: 21
+  Quicksave: 6a-rock-bottom
+- Name: Resolution
+  Chapter: 6A
+  Start: Resolution
+  Timer: next room
+  Rooms: 3
+  StartRoom: 'boss-20'
+  Quicksave: 6a-resolution
+
+# ── The Summit (7A) ─────────────────────────────────────────────────────────
+# The room timer misses 7A's untimed intro (5.508).
+- Name: 7a Start
+  Chapter: 7A
+  StartRoom: 'a-00'
+  Offset: 5.508 s
+  Timer: current room
+  Rooms: 7
+  Quicksave: 7a-start
+- Name: 500m
+  Chapter: 7A
+  Start: 500 M
+  StartRoom: 'a-06'
+  Timer: next room
+  Rooms: 9
+  Quicksave: 7a-500m
+- Name: 1000m
+  Chapter: 7A
+  Start: 1000 M
+  StartRoom: 'b-09'
+  Timer: next room
+  Rooms: 9
+  Quicksave: 7a-1000m
+- Name: 1500m
+  Chapter: 7A
+  Start: 1500 M
+  StartRoom: 'c-09'
+  Timer: next room
+  Rooms: 11
+  Quicksave: 7a-1500m
+- Name: 2000m
+  Chapter: 7A
+  Start: 2000 M
+  StartRoom: 'd-11'
+  Timer: next room
+  Rooms: 12
+  Quicksave: 7a-2000m
+- Name: 2500m
+  Chapter: 7A
+  Start: 2500 M
+  StartRoom: 'e-13'
+  Timer: next room
+  Rooms: 12
+  Quicksave: 7a-2500m
+- Name: Downdraft
+  Chapter: 7A
+  Start: 3000 M
+  StartRoom: 'f-11'
+  Timer: next room
+  Rooms: 2
+  Quicksave: 7a-3000m
+- Name: Updraft
+  Chapter: 7A
+  Start: 3000 M
+  StartRoom: 'g-00b'
+  Timer: next room
+  Rooms: 1
+  Quicksave: 7a-updraft
+- Name: Nodraft
+  Chapter: 7A
+  Start: 3000 M
+  StartRoom: 'g-01'
+  Timer: next room
+  Rooms: 2
+  Quicksave: 7a-nodraft
+- Name: 3000m
+  Chapter: 7A
+  Start: 3000 M
+  StartRoom: 'f-11'
+  Timer: next room
+  Rooms: 5
+  Quicksave: 7a-3000m

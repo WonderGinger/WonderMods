@@ -1,4 +1,5 @@
 ﻿using Celeste.Mod.WonderMods.Streaks;
+using Celeste.Mod.WonderMods.StreakSessions;
 using Celeste.Mod.SpeedrunTool.Message;
 
 using System;
@@ -35,8 +36,11 @@ namespace Celeste.Mod.WonderMods
 
         public override void CreateModMenuSection(TextMenu menu, bool inGame, FMOD.Studio.EventInstance snapshot)
 		{
-            base.CreateModMenuSection(menu, inGame, snapshot);
-
+            // Everest's own section, with the options between the header and the hotkey config.
+            // Every setting is SettingIgnore or a ButtonBinding, so base adds nothing else.
+            CreateModMenuSectionHeader(menu, inGame, snapshot);
+            StreakSessionMenus.AddOptions(menu);
+            CreateModMenuSectionKeyBindings(menu, inGame, snapshot);
 		}
         public static void WonderLog(string s)
         {
