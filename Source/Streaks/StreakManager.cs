@@ -1,102 +1,63 @@
-﻿using System;
-using System.Collections.Generic;
 using Celeste.Mod.WonderMods.Integration;
+using Celeste.Mod.SpeedrunTool;
+using Celeste.Mod.SpeedrunTool.RoomTimer;
 using Monocle;
 
 namespace Celeste.Mod.WonderMods.Streaks;
 
+/// Counts the runs read from the room timer, when the savestate is loaded.
 public static class StreakManager
 {
-    private static bool ManuallyResetFlag { get; set; } = false;
-    private static bool ShouldSkipIncrement { get; set; } = false;
-    private static bool ShouldResetCount { get; set; } = false;
-    private static bool TimerStarted { get; set; } = false;
-    public static long LastRoomTime { get; set; } = 0;
+    static readonly RunReader runs = new(() => RoomTimerIntegration.RoomTimerIsCompleted(), () => RoomTimerIntegration.GetRoomTime(),
+        () => Engine.Scene is Level { Completed: true } or Level { TimerStopped: true });
+    static Run? ended;
 
-    public static void Update()
+    static bool CounterOn => WonderModsModule.Settings.StreakCounter;
+    static bool TimerOn => SpeedrunToolSettings.Instance is { Enabled: true, RoomTimerType: not RoomTimerType.Off };
+
+    /// Every frame in a level.
+    public static void Update() => Ended(runs.Update());
+
+    /// A load or a chapter restart cuts the run short.
+    public static void Interrupt() => Ended(runs.Interrupt());
+
+    public static void CancelRun()
     {
-        if (RoomTimerIntegration.RoomTimerIsCompleted() && LastRoomTime == 0)
-        {
-            LastRoomTime = RoomTimerIntegration.GetRoomTime() - 170000; 
-            WonderModsModule.WonderLog($"Update setting last room time {LastRoomTime}");
-        }
+        runs.Cancel();
+        ended = null;
     }
 
-    public static void OnSaveState(Dictionary<Type, Dictionary<string, object>> dictionary, Level level)
-    {			
-        LastRoomTime = 0;
-        StreakCounter.Reset(false);
-    }
+    static void Ended(Run? run) => ended = run ?? ended;
 
-    public static void OnLoadState(Dictionary<Type, Dictionary<string, object>> dictionary, Level level)
+    /// Counts the run the load ended, unless the room timer is off: SpeedrunTool goes on timing
+    /// without showing it.
+    public static void OnLoaded()
     {
-        if (StreakCounter.StreakCounterType.OFF == WonderModsModuleSettings.Instance.EnableStreaks)
+        if (CounterOn && TimerOn && ended is Run r)
         {
-            StreakCounter.Reset(false);
-            return;
+            if (r.Completed) StreakCounter.Add();
+            else StreakCounter.ResetCount();
         }
-
-        if (ShouldResetCount)
-        {
-            ShouldResetCount = false;
-            StreakCounter.ResetCount(true);
-        }
-        else if (ShouldSkipIncrement)
-        {
-            ShouldSkipIncrement = false;
-        }
-        else if (TimerStarted)
-        {
-            StreakCounter.IncrementCount();
-            LastRoomTime = 0;
-        }
+        StartRun();
     }
 
-    public static void OnClearState()
+    public static void OnSaved() => StartRun();
+
+    static void StartRun()
     {
-        StreakCounter.Reset(false);
+        ended = null;
+        runs.Start();
     }
 
-    public static void OnBeforeSaveState(Level level)
+    /// A new or cleared savestate starts the counter over.
+    public static void OnCleared()
     {
-        StreakCounter.ResetCount(false);
+        CancelRun();
+        StreakCounter.Reset();
     }
 
-    public static void OnBeforeLoadState(Level level)
+    public static void Undo()
     {
-        TimerStarted = RoomTimerIntegration.GetRoomTime() != 0;
-        if (TimerStarted && !RoomTimerIntegration.RoomTimerIsCompleted())
-        {
-            ShouldResetCount = WonderModsModuleSettings.Instance.EnableStreaks == StreakCounter.StreakCounterType.AUTO;
-        }
-        if (ManuallyResetFlag)
-        {
-            if (!RoomTimerIntegration.RoomTimerIsCompleted())
-            {
-                ShouldSkipIncrement = true;
-            }
-            ManuallyResetFlag = false;
-        }
-    }
-
-    public static void ResetHotkey() {
-        StreakCounter.ResetCount(true);
-    }
-
-    public static void IncrementHotkey() {
-        StreakCounter.IncrementCount();
-    }
-
-    public static void DecrementHotkey() {
-        StreakCounter.DecrementCount();
-    }
-
-    public static void UndoHotkey() {
-        StreakCounter.UndoCount();
-    }
-
-    public static void ExportHotkey()
-    {
-        StreakCounter.ExportStreakTimes();
+        if (CounterOn) StreakCounter.UndoCount();
     }
 }

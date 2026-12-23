@@ -1,12 +1,7 @@
-﻿using Celeste.Mod.WonderMods.Integration;
-using Celeste.Mod.WonderMods.Streaks;
+﻿using Celeste.Mod.WonderMods.Streaks;
 using Celeste.Mod.SpeedrunTool.Message;
 
-using Microsoft.Xna.Framework;
-using Monocle;
 using System;
-using MonoMod.ModInterop;
-using System.IO;
 
 namespace Celeste.Mod.WonderMods
 {
@@ -18,8 +13,6 @@ namespace Celeste.Mod.WonderMods
         public static WonderModsModuleSettings Settings => (WonderModsModuleSettings)Instance._Settings;
         public override Type SessionType => typeof(WonderModsModuleSession);
         public static WonderModsModuleSession Session => (WonderModsModuleSession)Instance._Session;
-        public static readonly string REPLAY_ROOT = Path.Combine(Everest.PathGame, "WonderModsRoot");
-        private object SaveLoadInstance = null;
 
         public WonderModsModule()
         {
@@ -33,42 +26,12 @@ namespace Celeste.Mod.WonderMods
             Logger.SetLogLevel(nameof(WonderModsModule), LogLevel.Info);
 #endif
         }
-        private void AddStreaksCounterEntity(Level level, Player.IntroTypes playerIntro, bool isFromLoader)
-        {
-            level.Add(new StreakCounterEntity());
-        }
 
-        public override void Load()
-        {
-            On.Monocle.Engine.Update += Engine_Update;
-            //Everest.Events.Level.OnLoadLevel += AddStreaksCounterEntity;
-            typeof(RoomTimerIntegration).ModInterop();
-            typeof(SaveLoadIntegration).ModInterop();
-            SaveLoadInstance = SaveLoadIntegration.RegisterSaveLoadAction(StreakManager.OnSaveState, StreakManager.OnLoadState, StreakManager.OnClearState, StreakManager.OnBeforeSaveState, StreakManager.OnBeforeLoadState, null);
-        }
+        public override void Load() => StreakHooks.Load();
 
-        private void Engine_Update(On.Monocle.Engine.orig_Update orig, Engine self, GameTime gameTime)
-        {
-            orig(self, gameTime);
-            //if (!Settings.Enabled) return;
-            if ((Settings.EnableStreaks != StreakCounter.StreakCounterType.OFF)
-                && (Engine.Scene is Level level) && !(level.Paused))
-            {
-                if (Settings.KeyStreakIncrement.Pressed) StreakManager.IncrementHotkey();
-                //if (Settings.KeyStreakDecrement.Pressed) StreakManager.DecrementHotkey(); 
-                if (Settings.KeyStreakReset.Pressed) StreakManager.ResetHotkey();
-                if (Settings.KeyStreakUndo.Pressed) StreakManager.UndoHotkey();
-                if (Settings.KeyStreakExport.Pressed) StreakManager.ExportHotkey();
-                StreakManager.Update();
-            }
-        }
+        public override void Initialize() => StreakHooks.Initialize();
 
-        public override void Unload()
-        {
-            On.Monocle.Engine.Update -= Engine_Update;
-            SaveLoadIntegration.Unregister(SaveLoadInstance);
-            //Everest.Events.Level.OnLoadLevel -= AddStreaksCounterEntity;
-        }
+        public override void Unload() => StreakHooks.Unload();
 
         public override void CreateModMenuSection(TextMenu menu, bool inGame, FMOD.Studio.EventInstance snapshot)
 		{
