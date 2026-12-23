@@ -1,5 +1,4 @@
 ﻿using Celeste.Mod.WonderMods.Integration;
-using Celeste.Mod.WonderMods.ReturnToMapSplitButton;
 using Celeste.Mod.WonderMods.Streaks;
 using Celeste.Mod.SpeedrunTool.Message;
 
@@ -8,7 +7,6 @@ using Monocle;
 using System;
 using MonoMod.ModInterop;
 using System.IO;
-using static Celeste.TextMenuExt;
 
 namespace Celeste.Mod.WonderMods
 {
@@ -47,14 +45,12 @@ namespace Celeste.Mod.WonderMods
             typeof(RoomTimerIntegration).ModInterop();
             typeof(SaveLoadIntegration).ModInterop();
             SaveLoadInstance = SaveLoadIntegration.RegisterSaveLoadAction(StreakManager.OnSaveState, StreakManager.OnLoadState, StreakManager.OnClearState, StreakManager.OnBeforeSaveState, StreakManager.OnBeforeLoadState, null);
-            Everest.Events.Level.OnCreatePauseMenuButtons += Level_OnCreatePauseMenuButtons;
         }
 
         private void Engine_Update(On.Monocle.Engine.orig_Update orig, Engine self, GameTime gameTime)
         {
             orig(self, gameTime);
             //if (!Settings.Enabled) return;
-            ReturnToMapTimer.Update();
             if ((Settings.EnableStreaks != StreakCounter.StreakCounterType.OFF)
                 && (Engine.Scene is Level level) && !(level.Paused))
             {
@@ -71,7 +67,6 @@ namespace Celeste.Mod.WonderMods
         {
             On.Monocle.Engine.Update -= Engine_Update;
             SaveLoadIntegration.Unregister(SaveLoadInstance);
-            Everest.Events.Level.OnCreatePauseMenuButtons -= Level_OnCreatePauseMenuButtons;
             //Everest.Events.Level.OnLoadLevel -= AddStreaksCounterEntity;
         }
 
@@ -88,24 +83,6 @@ namespace Celeste.Mod.WonderMods
         public static void PopupMessage(string message) {
             PopupMessageUtils.Show(message, null);
             WonderLog(message);
-        }
-
-        private void Level_OnCreatePauseMenuButtons(Level level, TextMenu menu, bool minimal)
-        {
-            if (!Settings.ShowReturnToMapSplitButton) return;
-            MainMenuReturnToMapSplitButton button = new(Dialog.Get(DialogIds.ReturnToMapSplitButtonId));
-            button.Pressed(() =>
-            {
-                button.PressedHandler(level, menu);
-            });
-            EaseInSubHeaderExt descriptionText = new(Dialog.Get(DialogIds.ReturnToMapSplitButtonDescId), false, menu, null)
-            {
-                HeightExtra = 0f
-            };
-            menu.Add(button);
-            menu.Add(descriptionText);
-            button.OnEnter = () => descriptionText.FadeVisible = true;
-            button.OnLeave = () => descriptionText.FadeVisible = false;
         }
     }
 }

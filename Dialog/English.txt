@@ -15,17 +15,11 @@ Wonder_WonderSandbox_Sandbox_postcard=
 # ================================== Mod Menu        ==================================
 WM_WONDER_MODS=                                   Wonder Mods
 WM_ENABLE_STREAKS=                                Streaks
-WM_ENABLE_RETURN_TO_MAP_SPLIT_BUTTON=             Return To Map Split Button
 
 # ================================== Streaks Submenu ==================================
 WM_STREAK_COUNTER_RESET=            Reset streak
 WM_STREAK_COUNTER=                  Streak
 
-
-# ================================== Return To Map Timer Button / Menu ================
-WM_RETURN_TO_MAP_SPLIT_BUTTON=                    Return To Map Split
-WM_RETURN_TO_MAP_SPLIT_BUTTON_DESC=               Unpause and split room timer after 31 frames
-WM_RETURN_TO_MAP_SPLIT_MENU_HEADER=               RETURN TO MAP SPLIT?
 
 # ================================== Hotkeys Submenu ==================================
 WM_HOTKEYS=            			    Hotkeys

@@ -22,11 +22,6 @@ public class WonderModsModuleSettings : EverestModuleSettings
 
     #endregion
 
-    #region Return to Map Timer Button
-    [SettingName(DialogIds.EnableReturnToMapSplitButtonId)]
-    public bool ShowReturnToMapSplitButton { get; set; } = true;
-    #endregion
-
     #region Hotkey
 
     [SettingName(DialogIds.KeyStreakIncrementId)]
