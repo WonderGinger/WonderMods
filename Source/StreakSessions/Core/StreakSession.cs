@@ -87,6 +87,8 @@ public class StreakSession
     public long? ReachedAt { get; set; }
     /// Runs when the target was reached.
     public int? ReachedRuns { get; set; }
+    /// The fastest run when the target was reached.
+    public long? ReachedBestRun { get; set; }
     /// Time played when the last run ended.
     public long LastRunAt { get; set; }
 
@@ -189,6 +191,7 @@ public class StreakSession
         bool counts = completed && time <= GoalTicks;
         if (counts) Add(now); else Reset(now);
         if (completed) BestRun = Math.Min(BestRun ?? time, time);
+        if (Reached) ReachedBestRun ??= BestRun;
         return counts;
     }
 
@@ -214,7 +217,7 @@ public class StreakSession
         if (undo.Count == 0) return false;
         Runs--;
         (Streak, Best, BestRun, ClockAt, ReachedAt) = undo.Pop();
-        if (!Reached) ReachedRuns = null;
+        if (!Reached) (ReachedRuns, ReachedBestRun) = (null, null);
         return true;
     }
 

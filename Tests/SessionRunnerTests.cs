@@ -135,12 +135,31 @@ public sealed class SessionRunnerTests : IDisposable
     List<SessionResult> Logged => StreakLog.Sessions(runner.LogPath("arb")).Select(e => e.Result).ToList();
 
     [Fact]
+    public void It_is_between_runs_from_a_finish_until_the_next_load()
+    {
+        Begin(streaks);
+        Assert.False(runner.BetweenRuns);
+        Run(null);
+        Assert.False(runner.BetweenRuns);
+        Run("1:01");
+        Assert.True(runner.BetweenRuns);
+        Savestate();
+        Assert.False(runner.BetweenRuns);
+        Run("0:59");
+        runner.OnRestart();
+        Assert.False(runner.BetweenRuns);
+        Run("1:01");
+        runner.Start(streaks, streaks.Segments[1]);
+        Assert.False(runner.BetweenRuns);
+    }
+
+    [Fact]
     public void A_streak_is_played_and_passed_and_ends_with_the_next_savestate()
     {
         Begin(streaks);
         Run("0:59");
         Run("1:01");
-        Assert.Equal(new[] { "Too slow: 1:01.000" }, game.Said());
+        Assert.Equal(new[] { T("SAY_SLOW", "1:01.000", "1.000") }, game.Said());
         Run("0:58");
         Frame(2);
         Run("0:57");
@@ -161,7 +180,7 @@ public sealed class SessionRunnerTests : IDisposable
         Begin(rankPass);
         Run("1:08.400");
         Run("1:12");
-        Assert.Equal(new[] { "1:08.400 Red 3, +8.400", "1:12.000, +12.000" }, game.Said());
+        Assert.Equal(new[] { T("SAY_SLOW", "1:08.400", "8.400"), T("SAY_SLOW", "1:12.000", "12.000") }, game.Said());
         Run("0:59");
         Assert.Equal(new[] { T("SAY_PASSED", "Huge Mess", T("TRIES", 3)) }, game.Said());
     }

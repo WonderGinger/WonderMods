@@ -28,6 +28,7 @@ public static class StreakHooks
         Everest.Events.Level.OnCreatePauseMenuButtons += StreakSessionMenus.AddPauseButton;
         Everest.Events.Level.OnExit += OnLevelExit;
         Everest.Events.LevelLoader.OnLoadingThread += StreakSessionHud.AddTo;
+        On.Celeste.TotalStrawberriesDisplay.Render += StreakSessionHud.MoveBerries;
         Everest.Events.Celeste.OnExiting += OnClosing;
         StreakSessionsManager.Load();
     }
@@ -38,6 +39,7 @@ public static class StreakHooks
         Everest.Events.Level.OnCreatePauseMenuButtons -= StreakSessionMenus.AddPauseButton;
         Everest.Events.Level.OnExit -= OnLevelExit;
         Everest.Events.LevelLoader.OnLoadingThread -= StreakSessionHud.AddTo;
+        On.Celeste.TotalStrawberriesDisplay.Render -= StreakSessionHud.MoveBerries;
         Everest.Events.Celeste.OnExiting -= OnClosing;
         OnClosing();
         if (saveLoadAction != null) SaveLoadIntegration.Unregister(saveLoadAction);

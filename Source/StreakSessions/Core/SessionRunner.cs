@@ -38,6 +38,8 @@ public class SessionRunner
     public StreakList List => state.Session is { } s ? find(s.List, s.Method) : null;
     /// The session's segment in its list, or null if it was renamed or removed.
     public StreakSegment Segment => List?.Find(state.Session.Segment);
+    /// A run of the session finished, and the next one hasn't been loaded.
+    public bool BetweenRuns { get; private set; }
 
     /// Reads what was saved. Once the lists are read, Leave: the session was left when the game
     /// closed, and after a crash the player's timer isn't back yet.
@@ -153,6 +155,7 @@ public class SessionRunner
     bool Go(StreakSegment segment)
     {
         savestate = null;   // the one there is belongs to another start
+        BetweenRuns = false;
         runs.Cancel();
         BorrowTimer();
         going = (true, game.Level);
@@ -304,6 +307,7 @@ public class SessionRunner
     public void OnSavestate(string chapter, string room)
     {
         savestate = (chapter, room);
+        BetweenRuns = false;
         if (state.Session is not { } s) return;
         Check(s.Paused is PauseReason.RoomTimer or PauseReason.EndPoint ? s.Paused : PauseReason.None);
         if (s.Counting) s.Begin(game.Now);
@@ -318,14 +322,20 @@ public class SessionRunner
     }
 
     /// The chapter is restarting, for which SpeedrunTool turns the room timer off.
-    public void OnRestart() => restarting = state.Session?.Counting == true;
+    public void OnRestart()
+    {
+        restarting = state.Session?.Counting == true;
+        BetweenRuns = false;
+    }
 
     /// A run ended.
     public void OnRun(Run run)
     {
         if (state.Session is not { Counting: true } s) return;
+        BetweenRuns = run.Completed;
         bool counted = s.Run(run.Completed, run.Ticks, game.Now);
-        AfterChange(run.Completed && !counted ? SlowLine(s, run.Ticks + s.OffsetTicks) : null);
+        long time = run.Ticks + s.OffsetTicks;
+        AfterChange(run.Completed && !counted ? T("SAY_SLOW", StreakTime.Short(time), StreakTime.Short(time - s.GoalTicks)) : null);
     }
 
     /// Takes the last run back.
@@ -333,14 +343,6 @@ public class SessionRunner
     {
         if (state.Session is { Counting: true } s && s.Undo())
             AfterChange(s.IsRankPass ? Tries(Standing.Of(s, game.Now)) : T("SAY_UNDO", s.Streak, s.Target, s.Best));
-    }
-
-    /// "Too slow: 55.200"; a rank pass says the rank it reached and how far off it was.
-    string SlowLine(StreakSession s, long time)
-    {
-        if (!s.IsRankPass) return T("SAY_SLOW", StreakTime.Short(time));
-        string gap = StreakTime.Short(time - s.GoalTicks);
-        return Segment?.RankOf(time) is string rank ? T("SAY_RUN_RANK", StreakTime.Short(time), rank, gap) : T("SAY_RUN", StreakTime.Short(time), gap);
     }
 
     void AfterChange(string message)

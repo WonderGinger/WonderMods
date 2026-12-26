@@ -19,7 +19,7 @@ public record Standing
     /// Runs up to the pass, or all of them without one; null when they weren't logged.
     public int? Tries { get; init; }
     public long? BestRun { get; init; }
-    /// Time on the clock: to the pass, or up to now or the end.
+    /// Time on the clock, in whole seconds: to the pass, or up to now or the end.
     public TimeSpan Took { get; init; }
     /// Time left on the limit (negative once over); null without a limit, and for a result.
     public TimeSpan? Left { get; init; }
@@ -39,6 +39,6 @@ public record Standing
     {
         Outcome = r.Meets(goal) ? Outcome.Passed : r.OverTime ? Outcome.OverTime : r.Passed ? Outcome.PassedEasier : Outcome.NotPassed,
         IsRankPass = r.Method == PracticeMethod.RankPass, Target = r.Target, Best = r.Best, Tries = r.Tries, BestRun = r.BestRun,
-        Took = TimeSpan.FromMinutes(r.Minutes),
+        Took = TimeSpan.FromSeconds(Math.Round(r.Minutes * 60)),   // the log rounds the minutes
     };
 }

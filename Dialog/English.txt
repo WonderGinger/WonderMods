@@ -123,11 +123,14 @@ WM_STREAK_STILL_PLAYING=            Still in progress
 # ---- on screen during a session
 WM_STREAK_HUD_TRY=                  try
 WM_STREAK_HUD_TRIES=                tries
+WM_STREAK_HUD_GOAL=                 goal
+WM_STREAK_HUD_BEST=                 best
+WM_STREAK_HUD_STREAK=               streak
+WM_STREAK_HUD_LEFT=                 left
+WM_STREAK_HUD_PASSED_IN=            passed in
 
 # ---- popups
-WM_STREAK_SAY_SLOW=                 Too slow: {0}
-WM_STREAK_SAY_RUN_RANK=             {0} {1}, +{2}
-WM_STREAK_SAY_RUN=                  {0}, +{1}
+WM_STREAK_SAY_SLOW=                 {0}, +{1}
 WM_STREAK_SAY_UNDO=                 Undo - streak: {0}/{1} (best {2})
 WM_STREAK_SAY_PASSED=               {0} passed in {1}
 WM_STREAK_SAY_OVER=                 {0}: {1} in a row, time limit
