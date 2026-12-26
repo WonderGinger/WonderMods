@@ -228,6 +228,16 @@ public sealed class SessionRunnerTests : IDisposable
     }
 
     [Fact]
+    public void An_end_point_made_while_paused_is_cleared_by_Continue()
+    {
+        Begin(streaks);
+        runner.Pause();
+        game.HasEndPoint = true;
+        runner.Continue();
+        Assert.Equal((false, PauseReason.None), (game.HasEndPoint, Paused));
+    }
+
+    [Fact]
     public void Changing_the_room_timer_pauses_it_until_its_changed_back()
     {
         Begin(streaks);

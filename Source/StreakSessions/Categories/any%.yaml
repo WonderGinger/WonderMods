@@ -1,5 +1,5 @@
 # The Any% streak category, shipped with WonderMods: its segments, their setups and routes.
-# Players don't edit this; their choices go in plans. Fields: WonderMods docs/streak-sessions.md.
+# Players don't edit this; their choices go in plans. Fields: CategorySegment in Core/StreakCategory.cs.
 Id: any%
 Title: Any%
 Defaults: {Target: 5, TimeLimit: 60x goal}

@@ -298,6 +298,13 @@ Segments:
     }
 
     [Fact]
+    public void A_route_choices_default_is_played_wherever_it_is_in_the_file()
+    {
+        var category = StreakCategory.Parse(Category.Replace("  Default: Old Trail and Cliff Face", "  Default: Return to map"));
+        Assert.Equal("Return to map", StreakLists.Resolve(category, new StreakPlan { Category = "arb" }, "arb").Routes[0].Picked);
+    }
+
+    [Fact]
     public void A_misspelled_rank_is_listed()
     {
         Assert.Equal(new[] { "Streaks: Goal 'Pnk'", "Old Trail: Goal 'Prple 2'" },
@@ -1031,7 +1038,7 @@ public class StreakLogTests
         File.WriteAllText(log, "round,segment,result,reasons,best streak,target,time (min),extra\r\n"
             + "2027-01-04 17:00,a,pass,,3,3,12.5,kept\r\n\r\n"
             + "2027-01-04 17:00,b,fail,,1,3,,\r\n"
-            + "2027-01-04 17:00,c,fail,over time limit,3,3,30.0,\r\n");
+            + "2027-01-04 17:00,c,fail,over time limit,3,3,30.0,mine\r\n");
         var entries = StreakLog.Sessions(log);
         Assert.Equal(new[] { (true, false, false), (false, false, false), (false, true, true) },
             entries.Select(e => (e.Result.Passed, e.Result.ReachedTarget, e.Result.OverTime)).Select(r => (r.Passed, r.ReachedTarget && !r.Passed, r.OverTime)));
@@ -1045,6 +1052,7 @@ public class StreakLogTests
         string line = StreakLog.Put(log, entries[2].Line, again);       // replaced in place
         Assert.Equal(5, StreakLog.Sessions(log)[1].Result.Best);
         Assert.Equal(line, StreakLog.Sessions(log)[1].Line);
+        Assert.Contains(",mine,", line);                                  // the player's own column
         Assert.Null(StreakLog.Put(log, "not, a line in the file", null)); // nothing to remove
         Assert.Equal(2, StreakLog.Sessions(log).Count);
     }
