@@ -28,8 +28,7 @@ public static class StreakHooks
         Everest.Events.Level.OnCreatePauseMenuButtons += StreakSessionMenus.AddPauseButton;
         Everest.Events.Level.OnExit += OnLevelExit;
         Everest.Events.LevelLoader.OnLoadingThread += StreakSessionHud.AddTo;
-        On.Celeste.TotalStrawberriesDisplay.Render += StreakSessionHud.MoveBerriesDown;
-        Everest.Events.Celeste.OnExiting += StreakSessionsManager.OnClosing;
+        Everest.Events.Celeste.OnExiting += OnClosing;
         StreakSessionsManager.Load();
     }
 
@@ -39,9 +38,8 @@ public static class StreakHooks
         Everest.Events.Level.OnCreatePauseMenuButtons -= StreakSessionMenus.AddPauseButton;
         Everest.Events.Level.OnExit -= OnLevelExit;
         Everest.Events.LevelLoader.OnLoadingThread -= StreakSessionHud.AddTo;
-        On.Celeste.TotalStrawberriesDisplay.Render -= StreakSessionHud.MoveBerriesDown;
-        Everest.Events.Celeste.OnExiting -= StreakSessionsManager.OnClosing;
-        StreakSessionsManager.OnClosing();
+        Everest.Events.Celeste.OnExiting -= OnClosing;
+        OnClosing();
         if (saveLoadAction != null) SaveLoadIntegration.Unregister(saveLoadAction);
         saveLoadAction = null;
     }
@@ -51,8 +49,7 @@ public static class StreakHooks
     {
         orig(self, gameTime);
         var keys = WonderModsModule.Settings;
-        StreakSessionsManager.Update();
-        if (Engine.Scene is Level) StreakManager.Update();
+        StreakManager.Update();
         if (Engine.Scene is Level { Paused: false } level)
         {
             if (keys.KeyStreakUndo.Pressed) StreakManager.Undo();
@@ -64,10 +61,13 @@ public static class StreakHooks
             WonderModsModule.Instance.SaveSettings();
         }
         if (StandardsUpdater.TakeChanged()) StreakSessionsManager.Reload();
-        while (StandardsUpdater.TakeMessage(out string key)) StreakText.Say(key);
+        while (StandardsUpdater.TakeMessage(out string key)) StreakSessionsManager.Game.Say(key);
         StreakMessages.Show();
     }
 
     static void OnLevelExit(Level level, LevelExit exit, LevelExit.Mode mode, global::Celeste.Session session, HiresSnow snow) =>
-        StreakSessionsManager.OnLevelExit(mode);
+        StreakManager.OnLevelExit(mode);
+
+    /// The game or the mod is closing.
+    static void OnClosing() => StreakSessionsManager.Runner.Leave();
 }

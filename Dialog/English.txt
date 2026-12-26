@@ -73,6 +73,7 @@ WM_STREAK_TIMER_END_POINT=          {0}, to the end point
 
 # ---- the session
 WM_STREAK_STREAK=                   {0}/{1}, best {2}
+WM_STREAK_STANDING_BEST=            best {0}
 WM_STREAK_LEFT=                     {0} left
 WM_STREAK_OVER_TIME=                over time
 WM_STREAK_PAUSED=                   Paused
@@ -120,35 +121,21 @@ WM_STREAK_BEST_RUN=                 Best Run
 WM_STREAK_STILL_PLAYING=            Still in progress
 
 # ---- on screen during a session
-WM_STREAK_HUD_BEST=                 best {0}
 WM_STREAK_HUD_TRY=                  try
 WM_STREAK_HUD_TRIES=                tries
-WM_STREAK_HUD_GOAL=                 goal {0}
-WM_STREAK_HUD_GOAL_BEST=            goal {0}, best {1}
-WM_STREAK_HUD_PAUSED=               paused
-WM_STREAK_HUD_ROOM_TIMER=           room timer changed
-WM_STREAK_HUD_END_POINT=            no end point
-WM_STREAK_HUD_ROOM=                 different room
 
 # ---- popups
-WM_STREAK_SAY_STREAK=               Streak: {0}/{1} (best {2})
 WM_STREAK_SAY_SLOW=                 Too slow: {0}
 WM_STREAK_SAY_RUN_RANK=             {0} {1}, +{2}
 WM_STREAK_SAY_RUN=                  {0}, +{1}
-WM_STREAK_SAY_RESET=                Streak reset
 WM_STREAK_SAY_UNDO=                 Undo - streak: {0}/{1} (best {2})
 WM_STREAK_SAY_PASSED=               {0} passed in {1}
-WM_STREAK_SAY_OVER=                 {0}: {1} in a row, over time
-WM_STREAK_SAY_ENDED_PASSED=         {0} ended: passed in {1}, best streak {2}
-WM_STREAK_SAY_ENDED_OVER=           {0} ended: over time, best streak {1}
-WM_STREAK_SAY_ENDED_FAILED=         {0} ended: best streak {1} of {2}
-WM_STREAK_SAY_ENDED_PASSED_RUN=     {0} ended: passed in {1}
-WM_STREAK_SAY_ENDED_BEST_RUN=       {0} ended: not passed, best {1}
-WM_STREAK_SAY_ENDED_NO_RUN=         {0} ended: not passed
-WM_STREAK_SAY_NO_NEXT=              No other segment to play
-WM_STREAK_SAY_NO_GOAL=              No goal for {0}
-WM_STREAK_SAY_NO_START=             Couldn't find the start of {0}
-WM_STREAK_SAY_NO_QUICKSAVE=         Couldn't load the quicksave {0}
+WM_STREAK_SAY_OVER=                 {0}: {1} in a row, time limit
+WM_STREAK_SAY_ENDED=                {0} ended: {1}
+WM_STREAK_SAY_NO_NEXT=              No next segment to play
+WM_STREAK_SAY_NO_GOAL=              {0}: no goal
+WM_STREAK_SAY_NO_START=             {0}: no start found
+WM_STREAK_SAY_NO_QUICKSAVE=         {0}: failed to load quicksave
 WM_STREAK_SAY_SETUP_SAVED=          Setup saved
 WM_STREAK_SAY_SETUP_NOT_SAVED=      Failed to save setup to {0}.yaml
 WM_STREAK_SAY_COPIED=               Results copied

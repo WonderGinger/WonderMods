@@ -6,7 +6,7 @@ using YamlDotNet.Serialization;
 namespace Celeste.Mod.WonderMods.StreakSessions;
 
 /// One segment as played: the category's definition with the plan's choices.
-public class StreakCheckpoint
+public class StreakSegment
 {
     public string Name { get; set; } = "";
     /// "Prologue", "1A" … "9A", "1B" … "8B", "1C" … "8C".
@@ -33,7 +33,7 @@ public class StreakCheckpoint
     public string Timer { get; set; } = "";
     /// How many rooms the room timer times, 0 for up to an end point.
     public int? Rooms { get; set; }
-    /// Whether it's played: switched off, it's left out of Checkpoints.
+    /// Whether it's played: switched off, it's left out of Segments.
     public bool Played { get; set; } = true;
     /// Its setup is the player's own, at least in part, not the category's.
     public bool OwnSetup { get; set; }
@@ -101,10 +101,10 @@ public class StreakList
     /// The category's route choices, and the option played in each.
     public List<(RouteChoice Choice, string Picked)> Routes { get; set; } = new();
     /// The segments played.
-    public List<StreakCheckpoint> Checkpoints { get; set; } = new();
+    public List<StreakSegment> Segments { get; set; } = new();
     /// Every segment of the category, in its order, played or not.
-    public List<StreakCheckpoint> All { get => all ?? Checkpoints; set => all = value; }
-    List<StreakCheckpoint> all;
+    public List<StreakSegment> All { get => all ?? Segments; set => all = value; }
+    List<StreakSegment> all;
     /// What in the plan isn't understood; shown in red with the list.
     public List<string> Problems { get; set; } = new();
     /// Why the plan can't be used at all, if it can't.
@@ -119,7 +119,7 @@ public class StreakList
     public string DisplayName => Title.Length == 0 ? Name : Name == Category ? Title : $"{Title} ({Name})";
 
     /// Any segment, played or not.
-    public StreakCheckpoint Find(string name) => All.FirstOrDefault(c => c.Name == name);
+    public StreakSegment Find(string name) => All.FirstOrDefault(c => c.Name == name);
 }
 
 public static class StreakLists
@@ -158,13 +158,13 @@ public static class StreakLists
         }
         foreach (string unknown in plan.Routes.Keys.Where(k => category.Routes.All(r => r.Choice != k))) list.Problems.Add($"Routes: {unknown}");
 
-        var all = new List<StreakCheckpoint>();
-        foreach (var s in category.Checkpoints)
+        var all = new List<StreakSegment>();
+        foreach (var s in category.Segments)
         {
             var own = plan.Segments.TryGetValue(s.Name, out var m) ? m : null;
             bool played = StreakValues.YesNo(own?.Played)
                 ?? (routeOf.TryGetValue(s.Name, out var r) ? r.Choice.Members(r.Picked).Contains(s.Name) : StreakValues.YesNo(s.Played) ?? true);
-            var cp = new StreakCheckpoint
+            var segment = new StreakSegment
             {
                 Name = s.Name, Chapter = s.Chapter, Start = s.Start, StartRoom = s.StartRoom, Goal = (own?.Goal ?? "").Trim(),
                 Offset = StreakValues.Seconds(s.Offset) ?? 0, Limit = rankPass ? null : StreakValues.Minutes(s.Limit), SheetRow = s.SheetRow,
@@ -172,17 +172,17 @@ public static class StreakLists
             };
             if (own?.HasSetup == true)
             {
-                cp.OwnSetup = true;
-                if (StreakCheckpoint.ParseTimer(own.Timer) != null) cp.Timer = own.Timer;
-                if (StreakValues.Rooms(own.Rooms) is int rooms) cp.Rooms = rooms;
+                segment.OwnSetup = true;
+                if (StreakSegment.ParseTimer(own.Timer) != null) segment.Timer = own.Timer;
+                if (StreakValues.Rooms(own.Rooms) is int rooms) segment.Rooms = rooms;
                 if (own.StartRoom != null || own.Quicksave != null)
-                    (cp.ShippedQuicksave, cp.Quicksave, cp.StartRoom) = ("", own.Quicksave ?? "", own.StartRoom ?? "");
+                    (segment.ShippedQuicksave, segment.Quicksave, segment.StartRoom) = ("", own.Quicksave ?? "", own.StartRoom ?? "");
             }
-            all.Add(cp);
+            all.Add(segment);
         }
-        foreach (string unknown in plan.Segments.Keys.Where(k => category.Checkpoints.All(s => s.Name != k))) list.Problems.Add($"Segments: {unknown}");
+        foreach (string unknown in plan.Segments.Keys.Where(k => category.Segments.All(s => s.Name != k))) list.Problems.Add($"Segments: {unknown}");
         list.All = all;
-        list.Checkpoints = all.Where(c => c.Played).ToList();
+        list.Segments = all.Where(c => c.Played).ToList();
         return list;
     }
 

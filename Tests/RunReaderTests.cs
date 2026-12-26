@@ -115,6 +115,25 @@ public class RunReaderTests
     }
 
     [Fact]
+    public void The_run_that_ended_is_kept_until_the_next_one_or_a_cancel()
+    {
+        Savestate();
+        PlayTo(10);
+        completed = true;
+        var run = runs.Update();
+        Assert.NotNull(run);
+        Assert.Null(runs.Update());
+        Assert.Equal(run, runs.Ended);
+        Savestate();
+        Assert.Null(runs.Ended);
+        PlayTo(5);
+        Assert.Equal(new Run(false, 0), runs.Interrupt());
+        Assert.Equal(new Run(false, 0), runs.Ended);
+        runs.Cancel();
+        Assert.Null(runs.Ended);
+    }
+
+    [Fact]
     public void A_cancelled_run_never_ends()
     {
         Savestate();

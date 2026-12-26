@@ -13,9 +13,9 @@ public class DialogTests
         .Select(m => m.Groups[1].Value).ToArray();
 
     // every ALL_CAPS string in the streak sessions' source is a key; OFF, AUTO and the like are part of one
-    static readonly string[] Used = Directory.GetFiles(Path.Combine(Root(), "Source", "StreakSessions"), "*.cs")
+    static readonly string[] Used = Directory.GetFiles(Path.Combine(Root(), "Source", "StreakSessions"), "*.cs", SearchOption.AllDirectories)
         .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"""([A-Z][A-Z_]+)""").Select(m => m.Groups[1].Value))
-        .Except(new[] { "PROLOGUE", "EPILOGUE", "WM_STREAK_" }).Distinct().ToArray();
+        .Except(new[] { "PROLOGUE", "EPILOGUE", "WR", "WM_STREAK_" }).Distinct().ToArray();
 
     [Fact]
     public void Every_key_used_has_a_line() => Assert.Empty(Used.Except(Lines));

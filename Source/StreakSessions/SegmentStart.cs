@@ -1,8 +1,6 @@
 using System;
-using System.IO;
 using System.Linq;
 using Celeste.Mod.WonderMods.Integration;
-using static Celeste.Mod.WonderMods.StreakSessions.StreakText;
 
 namespace Celeste.Mod.WonderMods.StreakSessions;
 
@@ -23,56 +21,65 @@ public static class SegmentStart
         return new AreaKey(id, mode);
     }
 
-    static bool FromTheStart(StreakCheckpoint cp) => cp.Start.Length == 0 || cp.Start.Equals("Start", StringComparison.OrdinalIgnoreCase);
+    /// The area and side as a segment's chapter; a custom map's name.
+    public static string ChapterOf(AreaKey area)
+    {
+        if (area.ID is < 0 or > 10) return area.SID;
+        if (area.ID == 0) return "Prologue";
+        if (area.ID == 8) return "Epilogue";
+        return (area.ID > 8 ? area.ID - 1 : area.ID).ToString() + (char)('A' + (int)area.Mode);
+    }
+
+    static bool FromTheStart(StreakSegment segment) => segment.Start.Length == 0 || segment.Start.Equals("Start", StringComparison.OrdinalIgnoreCase);
 
     /// The room of its Start checkpoint (by English name); null at the chapter's start or if
     /// there's no such checkpoint.
-    static string CheckpointRoom(StreakCheckpoint cp, AreaKey area)
+    static string CheckpointRoom(StreakSegment segment, AreaKey area)
     {
-        if (FromTheStart(cp)) return null;
+        if (FromTheStart(segment)) return null;
         var english = Dialog.Languages.TryGetValue("english", out var lang) ? lang : Dialog.Language;
         static string Key(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
         return AreaData.Get(area)?.Mode?.ElementAtOrDefault((int)area.Mode)?.Checkpoints?
-            .FirstOrDefault(c => c?.Name != null && Key(Dialog.Clean(c.Name, english)) == Key(cp.Start))?.Level;
+            .FirstOrDefault(c => c?.Name != null && Key(Dialog.Clean(c.Name, english)) == Key(segment.Start))?.Level;
     }
 
     /// A game session at the segment's StartRoom, else its Start checkpoint, else the chapter's first
     /// room; null if it can't be found. A StartRoom just before the checkpoint gets what the game sets
     /// up at the checkpoint too (dream dash, two dashes, dreaming, core mode, flags).
-    static Session SessionAt(StreakCheckpoint cp)
+    static Session SessionAt(StreakSegment segment)
     {
-        if (AreaOf(cp.Chapter) is not AreaKey area) return null;
-        string checkpoint = CheckpointRoom(cp, area);
-        if (checkpoint == null && cp.StartRoom.Length == 0 && !FromTheStart(cp)) return null;
+        if (AreaOf(segment.Chapter) is not AreaKey area) return null;
+        string checkpoint = CheckpointRoom(segment, area);
+        if (checkpoint == null && segment.StartRoom.Length == 0 && !FromTheStart(segment)) return null;
         var session = new Session(area, checkpoint) { FirstLevel = false, StartedFromBeginning = false };
-        if (cp.StartRoom.Length > 0) session.Level = cp.StartRoom;
+        if (segment.StartRoom.Length > 0) session.Level = segment.StartRoom;
         return session.MapData?.Get(session.Level) == null ? null : session;
     }
 
     /// Loads the segment's quicksave if it has one and QuickTools can load it, else enters its
     /// start room the way the chapter select does. With no save file loaded it uses the debug
     /// save, like the game's `load` command. Returns whether the game is on its way there.
-    public static bool Go(StreakCheckpoint cp)
+    public static bool Go(StreakSegment segment)
     {
         // Everest caches each chapter's level set in a dictionary that isn't thread-safe; read it
         // here on the main thread so the loading thread doesn't race another reader filling it,
         // which can crash the first load of a chapter.
-        if (AreaOf(cp.Chapter) is AreaKey area) _ = area.LevelSet;
-        if (cp.Quicksave.Length > 0)
+        if (AreaOf(segment.Chapter) is AreaKey area) _ = area.LevelSet;
+        if (segment.Quicksave.Length > 0)
         {
-            if (TryLoad(cp.Quicksave, QuickToolsIntegration.LoadQuicksave)) return true;
-            Say("SAY_NO_QUICKSAVE", cp.Quicksave);
+            if (TryLoad(segment.Quicksave, QuickToolsIntegration.LoadQuicksave)) return true;
+            StreakSessionsManager.Game.Say("SAY_NO_QUICKSAVE", segment.Quicksave);
         }
-        else if (cp.ShippedQuicksave.Length > 0 && QuickToolsIntegration.LoadQuicksaveText is { } load
-            && StreakSessionsManager.ShippedQuicksave(cp.ShippedQuicksave) is string json)
+        else if (segment.ShippedQuicksave.Length > 0 && QuickToolsIntegration.LoadQuicksaveText is { } load
+            && StreakSessionsManager.ShippedQuicksave(segment.ShippedQuicksave) is string json)
         {
-            if (TryLoad(cp.ShippedQuicksave, name => load(json, name))) return true;
-            Say("SAY_NO_QUICKSAVE", cp.ShippedQuicksave);
+            if (TryLoad(segment.ShippedQuicksave, name => load(json, name))) return true;
+            StreakSessionsManager.Game.Say("SAY_NO_QUICKSAVE", segment.ShippedQuicksave);
         }
         if (SaveData.Instance == null) SaveData.InitializeDebugMode(true);
-        if (SessionAt(cp) is not Session session)
+        if (SessionAt(segment) is not Session session)
         {
-            Say("SAY_NO_START", cp.Name);
+            StreakSessionsManager.Game.Say("SAY_NO_START", segment.Name);
             return false;
         }
         LevelEnter.Go(session, false);

@@ -13,9 +13,9 @@ namespace Celeste.Mod.WonderMods.StreakSessions;
 public static class StreakLog
 {
     /// Columns that logs from before them get when they're next written.
-    static readonly string[] Newer = { "played (min)", "method", "best run" };
+    static readonly string[] Newer = { "played (min)", "method", "best run", "tries" };
     static readonly string[] Header =
-        new[] { "round", "checkpoint", "goal", "limit (min)", "target", "result", "reasons", "best streak", "time (min)", "started", "ended" }.Concat(Newer).ToArray();
+        new[] { "round", "segment", "goal", "limit (min)", "target", "result", "reasons", "best streak", "time (min)", "started", "ended" }.Concat(Newer).ToArray();
     static readonly char[] CsvSpecial = { ',', '"', '\n' };
 
     static string N(int n) => n.ToString(CultureInfo.InvariantCulture);
@@ -50,20 +50,26 @@ public static class StreakLog
     }
 
     /// The file's non-blank lines, the header first. A file whose header was deleted (its first
-    /// line has no "round" column) gets the default one back, so its first row stays a row.
+    /// line has no "round" column) gets the default one back, so its first row stays a row. An
+    /// older log's "checkpoint" column is the segment.
     static List<string> Lines(string path)
     {
         var lines = File.Exists(path) ? File.ReadAllLines(path, Encoding.UTF8).Where(l => l.Trim().Length > 0).ToList() : new List<string>();
         if (lines.Count > 0 && !Cells(lines[0]).Select(c => c.Trim()).Contains("round")) lines.Insert(0, Csv(Header));
+        if (lines.Count > 0 && Cells(lines[0]) is var header && !header.Contains("segment") && header.IndexOf("checkpoint") is >= 0 and var old)
+        {
+            header[old] = "segment";
+            lines[0] = Csv(header);
+        }
         return lines;
     }
 
     static string[] SessionCells(SessionResult r) => new[]
     {
-        r.Round, r.Checkpoint, r.Goal, r.LimitMinutes is int m ? N(m) : "", N(r.Target), r.Result, r.Reasons, N(r.Best),
+        r.Round, r.Segment, r.Goal, r.LimitMinutes is int m ? N(m) : "", N(r.Target), r.Result, r.Reasons, N(r.Best),
         r.Minutes.ToString("0.00", CultureInfo.InvariantCulture), StreakTime.Stamp(r.Started), StreakTime.Stamp(r.Ended),
         r.Played?.ToString("0.00", CultureInfo.InvariantCulture) ?? "", StreakValues.MethodText(r.Method).ToLowerInvariant(),
-        r.BestRun is long run ? StreakTime.Format(run) : "",
+        r.BestRun is long run ? StreakTime.Format(run) : "", r.Tries is int tries ? N(tries) : "",
     };
 
     public static void Append(string path, SessionResult r) => Put(path, null, r);
@@ -134,8 +140,8 @@ public static class StreakLog
         bool overTime = !pass && r["reasons"].Contains(SessionResult.OverTimeLimit);
         return new SessionResult
         {
-            Round = r["round"], Method = StreakValues.Method(r["method"]) ?? PracticeMethod.Streaks, BestRun = StreakTime.Parse(r["best run"]), Checkpoint = r["checkpoint"], Goal = r["goal"], LimitMinutes = Int(r["limit (min)"]),
-            Target = Int(r["target"]) ?? 0, Best = Int(r["best streak"]) ?? 0,
+            Round = r["round"], Method = StreakValues.Method(r["method"]) ?? PracticeMethod.Streaks, BestRun = StreakTime.Parse(r["best run"]), Segment = r["segment"], Goal = r["goal"], LimitMinutes = Int(r["limit (min)"]),
+            Target = Int(r["target"]) ?? 0, Best = Int(r["best streak"]) ?? 0, Tries = Int(r["tries"]),
             ReachedTarget = pass || (overTime && !r["reasons"].Contains(SessionResult.BelowTarget)), OverTime = overTime,
             Minutes = Number(r["time (min)"]) ?? 0, Played = Number(r["played (min)"]),
             Started = Time(r["started"]), Ended = Time(r["ended"]),
@@ -149,7 +155,7 @@ public static class StreakLog
         var rows = Read(logPath);
         var sb = new StringBuilder();
         sb.Append(@"<!doctype html><html lang=""en""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width, initial-scale=1"">
-<title>Streaks: ").Append(E(list)).Append(@"</title><style>
+<title>").Append(E(list)).Append(@" History</title><style>
 :root { --bg:#fafafa; --fg:#1d1d1f; --muted:#6e6e73; --line:#d9d9de; --green:#1f7a3a; --green-bg:#dff3e5; --red:#a12b2b; --red-bg:#f8e1e1; }
 @media (prefers-color-scheme: dark) { :root { --bg:#161618; --fg:#ececf0; --muted:#9a9aa2; --line:#33333a; --green:#7ad99a; --green-bg:#173823; --red:#f09a9a; --red-bg:#3d1c1c; } }
 body { background:var(--bg); color:var(--fg); font:14px/1.4 system-ui, sans-serif; margin:0; padding:24px 16px; }
@@ -158,20 +164,23 @@ table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
 th, td { padding:5px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
 th:first-child, td:first-child { text-align:left; } th { color:var(--muted); font-weight:600; }
 td.pass { background:var(--green-bg); color:var(--green); } td.fail { background:var(--red-bg); color:var(--red); }
-</style></head><body><h1>Streaks: ").Append(E(list)).Append("</h1>");
+</style></head><body><h1>").Append(E(list)).Append(" History</h1>");
         static PracticeMethod Method(Dictionary<string, string> r) => StreakValues.Method(r["method"]) ?? PracticeMethod.Streaks;
         foreach (var round in rows.GroupBy(r => (Id: r["round"], Method: Method(r))).OrderByDescending(g => g.Key.Id, StringComparer.Ordinal))
         {
             sb.Append("<h2>").Append(StreakValues.MethodText(round.Key.Method)).Append(", ").Append(E(round.Key.Id)).Append(" to ").Append(E(round.Max(r => r["ended"]))).Append(" - ")
-              .Append(round.Select(r => r["checkpoint"]).Distinct().Count()).Append(" segments, ")
-              .Append(round.Where(r => r["result"] == "pass").Select(r => r["checkpoint"]).Distinct().Count()).Append(" passed</h2>");
-            sb.Append("<table><thead><tr><th>Segment</th><th>Goal</th><th>Limit</th><th>Result</th><th>Best</th><th>Best run</th><th>Time</th><th>Reason</th><th>Ended</th></tr></thead><tbody>");
+              .Append(round.Select(r => r["segment"]).Distinct().Count()).Append(" segments, ")
+              .Append(round.Where(r => r["result"] == "pass").Select(r => r["segment"]).Distinct().Count()).Append(" passed</h2>");
+            bool streaks = round.Key.Method == PracticeMethod.Streaks;   // a rank pass has no limit, streak or reasons
+            sb.Append("<table><thead><tr><th>Segment</th><th>Goal</th>").Append(streaks ? "<th>Limit</th>" : "").Append("<th>Result</th>").Append(streaks ? "<th>Best</th>" : "").Append("<th>Best run</th><th>Tries</th><th>Time</th>").Append(streaks ? "<th>Reason</th>" : "").Append("<th>Ended</th></tr></thead><tbody>");
             foreach (var r in round)
-                sb.Append("<tr><td>").Append(E(r["checkpoint"])).Append("</td><td>").Append(E(r["goal"])).Append("</td><td>")
-                  .Append(E(r["limit (min)"])).Append("</td><td class=\"").Append(r["result"] == "pass" ? "pass" : "fail").Append("\">")
-                  .Append(E(r["result"])).Append("</td><td>").Append(E(r["best streak"])).Append('/').Append(E(r["target"]))
-                  .Append("</td><td>").Append(E(r["best run"])).Append("</td><td>").Append(E(r["time (min)"])).Append(" min</td><td>").Append(E(r["reasons"])).Append("</td><td>")
-                  .Append(E(r["ended"])).Append("</td></tr>");
+            {
+                static string Cell(string text) => "<td>" + E(text) + "</td>";
+                sb.Append("<tr>").Append(Cell(r["segment"])).Append(Cell(r["goal"])).Append(streaks ? Cell(r["limit (min)"]) : "")
+                  .Append("<td class=\"").Append(r["result"] == "pass" ? "pass" : "fail").Append("\">").Append(E(r["result"])).Append("</td>")
+                  .Append(streaks ? Cell(r["best streak"] + "/" + r["target"]) : "").Append(Cell(r["best run"])).Append(Cell(r["tries"]))
+                  .Append(Cell(r["time (min)"] + " min")).Append(streaks ? Cell(r["reasons"]) : "").Append(Cell(r["ended"])).Append("</tr>");
+            }
             sb.Append("</tbody></table>");
         }
         if (rows.Count == 0) sb.Append("<p>No sessions yet</p>");
@@ -193,17 +202,17 @@ td.pass { background:var(--green-bg); color:var(--green); } td.fail { background
         return sb.Append('\n').ToString();
     }
 
-    /// The list's progress as tab-separated rows (with a header), each checkpoint at its goal now.
+    /// The list's progress as tab-separated rows (with a header), each segment at its goal now.
     public static string CopyRows(StreakList list, StreakRound round)
     {
         if (list.Method == PracticeMethod.RankPass) return CopyRankPass(list, round);
-        var sb = new StringBuilder("checkpoint\tgoal\tlimit (min)\tresult\tbest streak\ttime (min)\treasons");
-        foreach (var cp in round.Ordered(list))
+        var sb = new StringBuilder("segment\tgoal\tlimit (min)\tresult\tbest streak\ttime (min)\treasons");
+        foreach (var segment in round.Ordered(list))
         {
-            var s = round.Standing(cp);
-            sb.Append('\n').Append(cp.Name).Append('\t').Append(cp.GoalText).Append('\t')
-              .Append(cp.LimitMinutes(list.LimitTimes) is int m ? N(m) : "").Append('\t')
-              .Append(s == null ? "" : round.Passed(cp) ? "pass" : "fail").Append('\t').Append(s == null ? "" : $"{s.Best}/{s.Target}").Append('\t')
+            var s = round.ResultOf(segment);
+            sb.Append('\n').Append(segment.Name).Append('\t').Append(segment.GoalText).Append('\t')
+              .Append(segment.LimitMinutes(list.LimitTimes) is int m ? N(m) : "").Append('\t')
+              .Append(s == null ? "" : round.Passed(segment) ? "pass" : "fail").Append('\t').Append(s == null ? "" : $"{s.Best}/{s.Target}").Append('\t')
               .Append(s?.Minutes.ToString("0.0", CultureInfo.InvariantCulture) ?? "").Append('\t').Append(s?.Reasons ?? "");
         }
         return sb.ToString();
@@ -211,12 +220,13 @@ td.pass { background:var(--green-bg); color:var(--green); } td.fail { background
 
     static string CopyRankPass(StreakList list, StreakRound round)
     {
-        var sb = new StringBuilder("checkpoint\tgoal\tresult\tbest run\ttime (min)");
-        foreach (var cp in round.Ordered(list))
+        var sb = new StringBuilder("segment\tgoal\tresult\tbest run\ttime (min)\ttries");
+        foreach (var segment in round.Ordered(list))
         {
-            var s = round.Standing(cp);
-            sb.Append('\n').Append(cp.Name).Append('\t').Append(cp.GoalText).Append('\t').Append(s == null ? "" : round.Passed(cp) ? "pass" : "fail").Append('\t')
-              .Append(s?.BestRun is long run ? StreakTime.Format(run) : "").Append('\t').Append(s?.Minutes.ToString("0.0", CultureInfo.InvariantCulture) ?? "");
+            var s = round.ResultOf(segment);
+            sb.Append('\n').Append(segment.Name).Append('\t').Append(segment.GoalText).Append('\t').Append(s == null ? "" : round.Passed(segment) ? "pass" : "fail").Append('\t')
+              .Append(s?.BestRun is long run ? StreakTime.Format(run) : "").Append('\t').Append(s?.Minutes.ToString("0.0", CultureInfo.InvariantCulture) ?? "")
+              .Append('\t').Append(s?.Tries is int tries ? N(tries) : "");
         }
         return sb.ToString();
     }

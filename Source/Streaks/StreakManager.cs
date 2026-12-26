@@ -8,64 +8,77 @@ namespace Celeste.Mod.WonderMods.Streaks;
 /// counts a run when it finishes, the free counter when the savestate is loaded.
 public static class StreakManager
 {
-    static readonly RunReader runs = new(() => RoomTimerIntegration.RoomTimerIsCompleted(), () => RoomTimerIntegration.GetRoomTime(),
+    public static readonly RunReader Runs = new(() => RoomTimerIntegration.RoomTimerIsCompleted(), () => RoomTimerIntegration.GetRoomTime(),
         () => Engine.Scene is Level { Completed: true } or Level { TimerStopped: true });
-    static Run? ended;   // for the free counter
 
-    static bool InSession => StreakSessionsManager.Session is { Parked: false };
+    static SessionRunner Runner => StreakSessionsManager.Runner;
+    static bool InSession => Runner.Session is { Parked: false };
     static bool CounterOn => WonderModsModule.Settings.StreakCounter;
 
-    /// Every frame in a level.
-    public static void Update() => Ended(runs.Update());
-
-    /// A load or a chapter restart cuts the run short.
-    public static void Interrupt() => Ended(runs.Interrupt());
-
-    public static void CancelRun()
+    /// Every frame.
+    public static void Update()
     {
-        runs.Cancel();
-        ended = null;
+        Runner.Update();
+        if (Engine.Scene is Level) Ended(Runs.Update());
     }
+
+    /// A load cuts the run short.
+    public static void Interrupt() => Ended(Runs.Interrupt());
 
     static void Ended(Run? run)
     {
-        if (run is not Run r) return;
-        if (InSession) StreakSessionsManager.OnRun(r);
-        else ended = r;
+        if (run is not Run r || !InSession) return;
+        Runs.Cancel();   // counted here, not by the free counter
+        Runner.OnRun(r);
     }
 
     /// The free counter counts the run the load ended, unless the room timer is off: SpeedrunTool
     /// goes on timing without showing it.
     public static void OnLoaded(Level level)
     {
-        if (CounterOn && SessionTimer.On && !InSession && ended is Run r)
+        if (CounterOn && StreakSessionsManager.Game.TimerOn() && !InSession && Runs.Ended is Run r)
         {
             if (r.Completed) StreakCounter.Add();
             else StreakCounter.ResetCount();
         }
-        StartRun(level);
+        OnSaved(level);
     }
 
-    public static void OnSaved(Level level) => StartRun(level);
-
-    static void StartRun(Level level)
+    public static void OnSaved(Level level)
     {
-        ended = null;
-        StreakSessionsManager.OnSavestate(level);
-        runs.Start();
+        Runner.OnSavestate(SegmentStart.ChapterOf(level.Session.Area), level.Session.Level);
+        Runs.Start();
     }
 
     /// A new or cleared savestate starts the free counter over.
     public static void OnCleared()
     {
-        CancelRun();
+        Runs.Cancel();
         StreakCounter.Reset();
-        StreakSessionsManager.OnSavestateCleared();
+        Runner.OnSavestateCleared();
+    }
+
+    public static void OnLevelExit(LevelExit.Mode mode)
+    {
+        if (Runner.Session == null) return;
+        switch (mode)
+        {
+            case LevelExit.Mode.Restart or LevelExit.Mode.GoldenBerryRestart:
+                Interrupt();
+                Runner.OnRestart();
+                break;
+            // a savestate can still be loaded from the end screen; the map is what leaves it
+            case LevelExit.Mode.Completed or LevelExit.Mode.CompletedInterlude:
+                break;
+            default:
+                Runner.Leave();
+                break;
+        }
     }
 
     public static void Undo()
     {
-        if (InSession) StreakSessionsManager.Undo();
+        if (InSession) Runner.Undo();
         else if (CounterOn) StreakCounter.UndoCount();
     }
 }

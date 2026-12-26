@@ -10,6 +10,7 @@ using static Fixture;
 static class Fixture
 {
     public static readonly DateTime T0 = new(2027, 1, 4, 18, 0, 0);
+    public static long Ticks(string time) => StreakTime.Parse(time).Value;
 }
 
 /// A new temp folder, deleted when disposed.
@@ -64,7 +65,7 @@ Routes:
     Old Trail and Cliff Face: [Old Trail, Cliff Face]
     Return to map: [Old Trail (to RTM)]
   Default: Old Trail and Cliff Face
-Checkpoints:
+Segments:
 - Name: Start to Heart
   Chapter: 1A
   Start: Start
@@ -98,7 +99,7 @@ Checkpoints:
     static StreakList Make(string plan = "", string name = "arb", PracticeMethod method = PracticeMethod.Streaks) =>
         StreakLists.Resolve(StreakCategory.Parse(Category), StreakPlan.Parse("Category: arb\n" + plan), name, method);
 
-    static string[] Played(StreakList list) => list.Checkpoints.Select(c => c.Name).ToArray();
+    static string[] Played(StreakList list) => list.Segments.Select(c => c.Name).ToArray();
 
     [Fact]
     public void Values_say_their_units()
@@ -226,13 +227,13 @@ Segments:
     [Fact]
     public void Time_limits_are_the_goal_times_the_list_s_limit_rounded_down_to_minutes()
     {
-        var mess = new StreakCheckpoint { Goal = "2:08.000" };
+        var mess = new StreakSegment { Goal = "2:08.000" };
         Assert.Equal(51, mess.LimitMinutes(24));                            // 128 × 24 / 60 = 51.2
-        Assert.Equal(3, new StreakCheckpoint { Goal = "0:07.500" }.LimitMinutes(24)); // exactly 3, no float error
+        Assert.Equal(3, new StreakSegment { Goal = "0:07.500" }.LimitMinutes(24)); // exactly 3, no float error
         Assert.Equal(64, mess.LimitMinutes(30));
         Assert.Null(mess.LimitMinutes(0));                                  // no limit
-        Assert.Equal(6, new StreakCheckpoint { Goal = "2:08.000", Limit = 6 }.LimitMinutes(24));   // its own
-        Assert.Null(new StreakCheckpoint().LimitMinutes(24));               // no goal
+        Assert.Equal(6, new StreakSegment { Goal = "2:08.000", Limit = 6 }.LimitMinutes(24));   // its own
+        Assert.Null(new StreakSegment().LimitMinutes(24));               // no goal
     }
 
     [Fact]
@@ -265,8 +266,9 @@ Segments:
             // nothing is set up in game: every segment has to ship with its start and its room timer
             Assert.Empty(list.All.Where(c => c.RoomTimer == null || c.StartRoom == "" || c.ShippedQuicksave == "").Select(c => c.Name));
         }
-        Assert.Equal((39, 35), (StreakLists.Resolve(Shipped("arb.yaml"), new StreakPlan(), "arb").Checkpoints.Count,
-            StreakLists.Resolve(Shipped("any%.yaml"), new StreakPlan(), "any%").Checkpoints.Count));
+        Assert.All(new[] { "arb.yaml", "any%.yaml" }.SelectMany(f => Shipped(f).Segments), s => Assert.Matches("^(Prologue|[1-9]A|[1-8][BC])$", s.Chapter));
+        Assert.Equal((39, 35), (StreakLists.Resolve(Shipped("arb.yaml"), new StreakPlan(), "arb").Segments.Count,
+            StreakLists.Resolve(Shipped("any%.yaml"), new StreakPlan(), "any%").Segments.Count));
     }
 
     [Fact]
@@ -339,7 +341,7 @@ Segments:
 
     [Fact]
     public void A_field_written_without_a_value_is_empty() =>
-        Assert.Equal("", StreakCategory.Parse(Category.Replace("Start: Chasm", "Start: Chasm\n  StartRoom:")).Checkpoints.First(s => s.Name == "Chasm-2").StartRoom);
+        Assert.Equal("", StreakCategory.Parse(Category.Replace("Start: Chasm", "Start: Chasm\n  StartRoom:")).Segments.First(s => s.Name == "Chasm-2").StartRoom);
 }
 
 public class StreakSessionTests
@@ -353,25 +355,45 @@ public class StreakSessionTests
         Assert.Equal(20, s.Played(before.AddMinutes(20).LocalDateTime).TotalMinutes);   // local times, as the game passes them
     }
 
+    [Theory]
+    [InlineData(PracticeMethod.Streaks, 2, 5)]
+    [InlineData(PracticeMethod.RankPass, 1, 2)]
+    public void Tries_count_the_runs_up_to_the_pass(PracticeMethod method, int target, int toPass)
+    {
+        var s = new StreakSession { Method = method, Target = target, GoalTicks = Ticks("60"), Started = T0 };
+        s.Run(false, 0, T0);
+        Assert.Equal(1, s.Finish(T0).Tries);              // not passed: all of them
+        s.Run(true, Ticks("59"), T0);
+        if (method == PracticeMethod.Streaks) { s.Run(true, Ticks("61"), T0); s.Run(true, Ticks("59"), T0); s.Run(true, Ticks("59"), T0); }
+        Assert.True(s.Reached);
+        s.Run(false, 0, T0);
+        s.Run(true, Ticks("58"), T0);
+        Assert.Equal(toPass, s.Finish(T0).Tries);         // later runs don't add to them
+        s.Undo();
+        s.Undo();
+        Assert.Equal(toPass, s.Finish(T0).Tries);
+        s.Undo();                                         // the pass itself
+        Assert.Equal(toPass - 1, s.Finish(T0).Tries);
+    }
+
     [Fact]
     public void A_rank_pass_ends_with_the_first_run_at_the_goal_and_keeps_the_best_one()
     {
         var list = new StreakList { Name = "arb", Method = PracticeMethod.RankPass, Target = 1, LimitTimes = 0, ClockRightAway = true };
-        list.Checkpoints.Add(new StreakCheckpoint { Name = "a", Goal = "1:00.000", Offset = 2 });
-        var s = StreakSession.Start(list, list.Checkpoints[0], "r", T0, list.ClockRightAway);
-        long Ticks(double seconds) => (long)(seconds * TimeSpan.TicksPerSecond);
+        list.Segments.Add(new StreakSegment { Name = "a", Goal = "1:00.000", Offset = 2 });
+        var s = StreakSession.Start(list, list.Segments[0], "r", T0);
         s.Begin(T0);
-        Assert.False(s.Run(true, Ticks(60), T0.AddMinutes(1)));                // 62 s with the offset
+        Assert.False(s.Run(true, Ticks("60"), T0.AddMinutes(1)));                // 62 s with the offset
         Assert.False(s.Run(false, 0, T0.AddMinutes(2)));                       // reset
-        Assert.False(s.Run(true, Ticks(59), T0.AddMinutes(3)));
-        Assert.Equal((3, Ticks(61), false), (s.Runs, s.BestRun.Value, s.Reached));
+        Assert.False(s.Run(true, Ticks("59"), T0.AddMinutes(3)));
+        Assert.Equal((3, Ticks("61"), false), (s.Runs, s.BestRun.Value, s.Reached));
         var failed = s.Finish(T0.AddMinutes(3));
-        Assert.Equal((PracticeMethod.RankPass, "fail", Ticks(61)), (failed.Method, failed.Result, failed.BestRun.Value));
-        Assert.True(s.Run(true, Ticks(57.5), T0.AddMinutes(4)));
+        Assert.Equal((PracticeMethod.RankPass, "fail", Ticks("61")), (failed.Method, failed.Result, failed.BestRun.Value));
+        Assert.True(s.Run(true, Ticks("57.5"), T0.AddMinutes(4)));
         Assert.True(s.Reached);
         Assert.Equal(("pass", 4.0), (s.Finish(T0.AddMinutes(9)).Result, s.Finish(T0.AddMinutes(9)).Minutes));   // to the pass, not the end
         s.Undo();
-        Assert.Equal((Ticks(61), false), (s.BestRun.Value, s.Reached));
+        Assert.Equal((Ticks("61"), false), (s.BestRun.Value, s.Reached));
     }
 
     static readonly long Goal = StreakTime.Parse("2:08.000").Value;
@@ -379,8 +401,8 @@ public class StreakSessionTests
     static StreakSession Huge(double multiplier = 0.4, int target = 3, double offset = 0)
     {
         var list = new StreakList { Name = "arb", LimitTimes = multiplier * 60, Target = target };
-        list.Checkpoints.Add(new StreakCheckpoint { Name = "huge mess", Goal = "2:08.000", Offset = offset });
-        return StreakSession.Start(list, list.Checkpoints[0], "2027-01-04 17:00", T0);
+        list.Segments.Add(new StreakSegment { Name = "huge mess", Goal = "2:08.000", Offset = offset });
+        return StreakSession.Start(list, list.Segments[0], "2027-01-04 17:00", T0);
     }
 
     [Fact]
@@ -510,7 +532,9 @@ public class StreakSessionTests
         s.Add(T0.AddHours(10).AddMinutes(2));
         var r = s.Finish(T0.AddHours(10).AddMinutes(4));
         Assert.True(r.Passed);
-        Assert.Equal((7.0, 19.0), (r.Minutes, r.Played.Value));
+        Assert.Equal((7.0, 17.0), (r.Minutes, r.Played.Value));                // waiting after the pass isn't played
+        s.Reset(T0.AddHours(10).AddMinutes(6));
+        Assert.Equal(21, s.Finish(T0.AddHours(10).AddMinutes(30)).Played);      // a run after it is
     }
 
     [Fact]
@@ -583,10 +607,70 @@ public class StreakSessionTests
     }
 
     [Fact]
-    public void A_checkpoint_without_a_goal_cant_be_started()
+    public void A_segment_without_a_goal_cant_be_started()
     {
-        var list = new StreakList { Checkpoints = { new StreakCheckpoint { Name = "x" } } };
-        Assert.Throws<ArgumentException>(() => StreakSession.Start(list, list.Checkpoints[0], "", T0));
+        var list = new StreakList { Segments = { new StreakSegment { Name = "x" } } };
+        Assert.Throws<ArgumentException>(() => StreakSession.Start(list, list.Segments[0], "", T0));
+    }
+}
+
+public class StandingTests
+{
+    static StreakSession Session(PracticeMethod method, int target = 1, double limit = 0)
+    {
+        var list = new StreakList { Name = "arb", Method = method, Target = target, LimitTimes = limit };
+        return StreakSession.Start(list, new StreakSegment { Name = "a", Goal = "1:00.000" }, "r", T0);
+    }
+
+    [Fact]
+    public void A_rank_pass_stays_at_the_tries_it_took_when_played_on()
+    {
+        var s = Session(PracticeMethod.RankPass);
+        s.Run(true, Ticks("1:02"), T0);
+        var standing = Standing.Of(s, T0);
+        Assert.Equal((Outcome.Playing, 1, Ticks("1:02")), (standing.Outcome, standing.Tries, standing.BestRun));
+        s.Run(true, Ticks("0:59"), T0);
+        s.Run(false, 0, T0);
+        s.Run(true, Ticks("0:58"), T0);
+        standing = Standing.Of(s, T0);
+        Assert.Equal((Outcome.Passed, 2, Ticks("0:58")), (standing.Outcome, standing.Tries, standing.BestRun));
+        Assert.Equal(standing.Tries, Standing.Of(s.Finish(T0)).Tries);     // as its result says
+    }
+
+    [Fact]
+    public void A_streak_goes_from_playing_to_passed_with_the_clock_stopped()
+    {
+        var s = Session(PracticeMethod.Streaks, target: 2, limit: 5);
+        s.Add(T0);
+        var standing = Standing.Of(s, T0.AddMinutes(1));
+        Assert.Equal((Outcome.Playing, 1, 2, TimeSpan.FromMinutes(4)), (standing.Outcome, standing.Streak, standing.Target, standing.Left));
+        s.Add(T0.AddMinutes(2));
+        s.Pause(PauseReason.RoomTimer, T0.AddMinutes(9));
+        standing = Standing.Of(s, T0.AddMinutes(9));
+        Assert.Equal((Outcome.Passed, PauseReason.RoomTimer, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(3)),
+            (standing.Outcome, standing.Paused, standing.Took, standing.Left));
+    }
+
+    [Fact]
+    public void Out_of_time_is_over_time_with_the_target_reached_or_not()
+    {
+        var s = Session(PracticeMethod.Streaks, target: 2, limit: 5);
+        s.Add(T0);
+        Assert.Equal(Outcome.OverTime, Standing.Of(s, T0.AddMinutes(6)).Outcome);
+        s.Add(T0.AddMinutes(6));
+        var standing = Standing.Of(s, T0.AddMinutes(6));
+        Assert.Equal((Outcome.OverTime, TimeSpan.FromMinutes(-1)), (standing.Outcome, standing.Left));
+        Assert.Equal(Outcome.OverTime, Standing.Of(s.Finish(T0.AddMinutes(6))).Outcome);
+    }
+
+    [Fact]
+    public void A_pass_at_an_easier_goal_than_now_is_told_apart()
+    {
+        var pass = new SessionResult { Goal = "1:00.000", Target = 3, Best = 3, ReachedTarget = true };
+        Assert.Equal(Outcome.Passed, Standing.Of(pass).Outcome);
+        Assert.Equal(Outcome.Passed, Standing.Of(pass, Ticks("1:00")).Outcome);
+        Assert.Equal(Outcome.PassedEasier, Standing.Of(pass, Ticks("0:59")).Outcome);
+        Assert.Equal(Outcome.NotPassed, Standing.Of(new SessionResult { Goal = "1:00.000", Target = 3, Best = 2 }, Ticks("1:00")).Outcome);
     }
 }
 
@@ -595,7 +679,7 @@ public class StreakRoundTests
     static StreakList Named(string name) => new() { Name = name };
 
     static StreakList List(params string[] names) =>
-        new() { Name = "arb", Checkpoints = names.Select(n => new StreakCheckpoint { Name = n, Goal = "1:00" }).ToList() };
+        new() { Name = "arb", Segments = names.Select(n => new StreakSegment { Name = n, Goal = "1:00" }).ToList() };
 
     [Fact]
     public void A_new_round_follows_the_file_or_a_shuffle()
@@ -603,7 +687,7 @@ public class StreakRoundTests
         var list = List("a", "b", "c", "d", "e");
         Assert.Equal(new[] { "a", "b", "c", "d", "e" }, StreakRound.New(list, false, T0).Order);
         var shuffled = StreakRound.New(list, true, T0, new Random(1));
-        Assert.Equal(list.Checkpoints.Select(c => c.Name).OrderBy(n => n), shuffled.Order.OrderBy(n => n));
+        Assert.Equal(list.Segments.Select(c => c.Name).OrderBy(n => n), shuffled.Order.OrderBy(n => n));
         Assert.NotEqual(new[] { "a", "b", "c", "d", "e" }, shuffled.Order);
     }
 
@@ -617,11 +701,11 @@ public class StreakRoundTests
     }
 
     [Fact]
-    public void The_latest_session_of_a_checkpoint_is_its_result()
+    public void The_latest_session_of_a_segment_is_its_result()
     {
         var round = StreakRound.New(List("a"), false, T0);
-        round.Sessions.Add(new SessionResult { Checkpoint = "a", Best = 1 });
-        round.Sessions.Add(new SessionResult { Checkpoint = "a", Best = 3, ReachedTarget = true });
+        round.Sessions.Add(new SessionResult { Segment = "a", Best = 1 });
+        round.Sessions.Add(new SessionResult { Segment = "a", Best = 3, ReachedTarget = true });
         Assert.Equal(3, round.Latest("a").Best);
         Assert.Null(round.Latest("b"));
     }
@@ -634,7 +718,7 @@ public class StreakRoundTests
         var list = List("a", "b");
         var state = new StreakSessionState();
         var round = state.StartRound(list, true, T0);
-        state.Session = StreakSession.Start(list, list.Checkpoints[1], round.Id, T0);
+        state.Session = StreakSession.Start(list, list.Segments[1], round.Id, T0);
         state.Session.Add(T0.AddMinutes(1));
         state.Save(path, T0.AddMinutes(5));
 
@@ -642,7 +726,7 @@ public class StreakRoundTests
         Assert.Same(back.Rounds["arb"], back.RoundOf(Named("arb")));
         Assert.Equal(round.Order, back.Rounds["arb"].Order);
         // paused since the last save, as if left: the streak starts over, the best and the time stay
-        Assert.Equal(("b", 0, 1, PauseReason.Left), (back.Session.Checkpoint, back.Session.Streak, back.Session.Best, back.Session.Paused));
+        Assert.Equal(("b", 0, 1, PauseReason.Left), (back.Session.Segment, back.Session.Streak, back.Session.Best, back.Session.Paused));
         Assert.Equal(TimeSpan.FromMinutes(4), back.Session.Elapsed(T0.AddDays(3)));
         Assert.Equal(StreakTime.Parse("1:00"), back.Session.GoalTicks);
     }
@@ -655,10 +739,10 @@ public class StreakRoundTests
         Assert.Null(state.RoundOf(Named("arb")));
         var first = state.StartRound(list, false, T0);
         Assert.Same(first, state.RoundOf(Named("arb")));
-        first.Sessions.Add(new SessionResult { Checkpoint = "a", ReachedTarget = true });
-        first.Sessions.Add(new SessionResult { Checkpoint = "b" });
+        first.Sessions.Add(new SessionResult { Segment = "a", ReachedTarget = true });
+        first.Sessions.Add(new SessionResult { Segment = "b" });
         Assert.Equal((3, 2, 1), first.Progress(list));
-        first.Sessions.Add(new SessionResult { Checkpoint = "c", ReachedTarget = true, OverTime = true });
+        first.Sessions.Add(new SessionResult { Segment = "c", ReachedTarget = true, OverTime = true });
         Assert.Equal((3, 3, 1), first.Progress(list));             // over time isn't a pass
 
         var second = state.StartRound(list, true, T0.AddDays(2));  // starting over
@@ -670,12 +754,12 @@ public class StreakRoundTests
     public void Next_is_the_next_segment_not_passed_going_round()
     {
         var list = List("a", "b", "c", "d");
-        list.Checkpoints[3].Goal = "";                             // can't be played
+        list.Segments[3].Goal = "";                             // can't be played
         var round = StreakRound.New(list, false, T0);
-        round.Sessions.Add(new SessionResult { Checkpoint = "b", ReachedTarget = true });
+        round.Sessions.Add(new SessionResult { Segment = "b", ReachedTarget = true });
         Assert.Equal("c", round.Next(list, "a").Name);
         Assert.Equal("a", round.Next(list, "c").Name);
-        round.Sessions.Add(new SessionResult { Checkpoint = "a", ReachedTarget = true });
+        round.Sessions.Add(new SessionResult { Segment = "a", ReachedTarget = true });
         Assert.Null(round.Next(list, "c"));                        // only c itself is left
     }
 
@@ -686,26 +770,26 @@ public class StreakRoundTests
     public void A_rank_pass_is_passed_when_its_best_run_meets_the_goal_now(string goal, bool passed)
     {
         SessionResult Try(string best, bool reached) => new()
-        { Checkpoint = "a", Method = PracticeMethod.RankPass, Goal = "0:53.400 (Pink)", Target = 1, BestRun = StreakTime.Parse(best), ReachedTarget = reached };
+        { Segment = "a", Method = PracticeMethod.RankPass, Goal = "0:53.400 (Pink)", Target = 1, BestRun = StreakTime.Parse(best), ReachedTarget = reached };
         var list = List("a", "b");
         list.Method = PracticeMethod.RankPass;
-        var a = list.Checkpoints[0];
+        var a = list.Segments[0];
         a.Goal = goal;
         var round = StreakRound.New(list, false, T0);
         round.Sessions.AddRange(new[] { Try("0:54.000", false), Try("0:52.900", true), Try("0:56.000", false), Try(null, false) });
         Assert.Equal(passed, round.Passed(a));
-        Assert.Equal(StreakTime.Parse("0:52.900"), round.Standing(a).BestRun);   // slower tries since don't count against it
+        Assert.Equal(StreakTime.Parse("0:52.900"), round.ResultOf(a).BestRun);   // slower tries since don't count against it
         Assert.Equal((2, 1, passed ? 1 : 0), round.Progress(list));
         Assert.Equal(passed ? null : "a", round.Next(list, "b")?.Name);
         Assert.Contains($"a\t{goal}\t{(passed ? "pass" : "fail")}\t0:52.900", StreakLog.CopyRows(list, round));
-        Assert.Null(round.Standing(list.Checkpoints[1]));
+        Assert.Null(round.ResultOf(list.Segments[1]));
     }
 
     [Fact]
     public void A_streak_stays_passed_at_the_same_goal_or_an_easier_one()
     {
-        var a = new StreakCheckpoint { Name = "a", Goal = "0:53.400" };
-        var round = new StreakRound { Sessions = { new SessionResult { Checkpoint = "a", Goal = "0:53.400 (Pink)", ReachedTarget = true, BestRun = StreakTime.Parse("0:50") } } };
+        var a = new StreakSegment { Name = "a", Goal = "0:53.400" };
+        var round = new StreakRound { Sessions = { new SessionResult { Segment = "a", Goal = "0:53.400 (Pink)", ReachedTarget = true, BestRun = StreakTime.Parse("0:50") } } };
         Assert.True(round.Passed(a));
         a.Goal = "0:55";
         Assert.True(round.Passed(a));
@@ -713,7 +797,7 @@ public class StreakRoundTests
         Assert.False(round.Passed(a));
         a.Goal = "";
         Assert.True(round.Passed(a));
-        round.Sessions.Add(new SessionResult { Checkpoint = "a", Goal = "0:53.400", Best = 1 });
+        round.Sessions.Add(new SessionResult { Segment = "a", Goal = "0:53.400", Best = 1 });
         a.Goal = "0:53.400";
         Assert.False(round.Passed(a));                             // the latest session counts
     }
@@ -721,9 +805,9 @@ public class StreakRoundTests
     [Fact]
     public void A_pass_logged_without_a_best_run_goes_by_its_goal()
     {
-        var round = new StreakRound { Sessions = { new SessionResult { Checkpoint = "a", Method = PracticeMethod.RankPass, Goal = "0:53.400", ReachedTarget = true } } };
-        Assert.True(round.Passed(new StreakCheckpoint { Name = "a", Goal = "0:53.400" }));
-        Assert.False(round.Passed(new StreakCheckpoint { Name = "a", Goal = "0:53" }));
+        var round = new StreakRound { Sessions = { new SessionResult { Segment = "a", Method = PracticeMethod.RankPass, Goal = "0:53.400", ReachedTarget = true } } };
+        Assert.True(round.Passed(new StreakSegment { Name = "a", Goal = "0:53.400" }));
+        Assert.False(round.Passed(new StreakSegment { Name = "a", Goal = "0:53" }));
     }
 
     [Fact]
@@ -733,9 +817,9 @@ public class StreakRoundTests
         var round = StreakRound.New(list, false, T0);
         round.Arrange(list, true, new Random(1));
         Assert.True(round.Shuffled);
-        Assert.NotEqual(list.Checkpoints.Select(c => c.Name), round.Order);
+        Assert.NotEqual(list.Segments.Select(c => c.Name), round.Order);
         round.Arrange(list, false);
-        Assert.Equal(list.Checkpoints.Select(c => c.Name), round.Order);
+        Assert.Equal(list.Segments.Select(c => c.Name), round.Order);
     }
 
     [Fact]
@@ -744,7 +828,7 @@ public class StreakRoundTests
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
         var list = List("a");
-        var state = new StreakSessionState { Session = StreakSession.Start(list, list.Checkpoints[0], "r", T0) };
+        var state = new StreakSessionState { Session = StreakSession.Start(list, list.Segments[0], "r", T0) };
         state.Session.Begin(T0);
         Assert.Null(state.EndSession(log, T0.AddHours(1)));
         Assert.Null(state.Session);
@@ -752,22 +836,22 @@ public class StreakRoundTests
     }
 
     [Fact]
-    public void The_time_left_counts_every_checkpoint_not_passed_and_the_running_session_left()
+    public void The_time_left_counts_every_segment_not_passed_and_the_running_session_left()
     {
         var list = List("a", "b", "c", "d");   // 1:00 goals × 0.4 = 24 min limits
-        list.Checkpoints[3].Goal = "";
+        list.Segments[3].Goal = "";
         var round = StreakRound.New(list, false, T0);
-        round.Sessions.Add(new SessionResult { Checkpoint = "a", ReachedTarget = true });
-        round.Sessions.Add(new SessionResult { Checkpoint = "b", ReachedTarget = true, OverTime = true });   // failed: retried in full
+        round.Sessions.Add(new SessionResult { Segment = "a", ReachedTarget = true });
+        round.Sessions.Add(new SessionResult { Segment = "b", ReachedTarget = true, OverTime = true });   // failed: retried in full
         Assert.Equal((TimeSpan.FromMinutes(48), 3, 1), round.Remaining(list, null, T0));
 
-        var running = StreakSession.Start(list, list.Checkpoints[2], round.Id, T0);
+        var running = StreakSession.Start(list, list.Segments[2], round.Id, T0);
         running.Add(T0);
         Assert.Equal((TimeSpan.FromMinutes(24 + 14), 3, 1), round.Remaining(list, running, T0.AddMinutes(10)));
         running.Add(T0.AddMinutes(11));
         running.Add(T0.AddMinutes(12));   // passed, not ended yet
         Assert.Equal((TimeSpan.FromMinutes(24), 2, 1), round.Remaining(list, running, T0.AddMinutes(20)));
-        var elsewhere = StreakSession.Start(list, list.Checkpoints[2], "another round", T0);
+        var elsewhere = StreakSession.Start(list, list.Segments[2], "another round", T0);
         Assert.Equal((TimeSpan.FromMinutes(48), 3, 1), round.Remaining(list, elsewhere, T0));
     }
 
@@ -780,7 +864,7 @@ public class StreakRoundTests
         var state = new StreakSessionState();
         var round = state.StartRound(list, false, T0);
         var logged = () => StreakLog.Sessions(log).Select(e => e.Result).ToList();
-        var s = state.Session = StreakSession.Start(list, list.Checkpoints[0], round.Id, T0);
+        var s = state.Session = StreakSession.Start(list, list.Segments[0], round.Id, T0);
         s.Add(T0);
         s.Add(T0.AddMinutes(1));
         Assert.Null(state.Record(log, T0.AddMinutes(1)));
@@ -801,11 +885,11 @@ public class StreakRoundTests
         Assert.Null(state.Session);
         Assert.Equal((true, 5.0, 3), (ended.Passed, ended.Minutes, Assert.Single(logged()).Best));
 
-        state.Session = StreakSession.Start(list, list.Checkpoints[1], round.Id, T0);
+        state.Session = StreakSession.Start(list, list.Segments[1], round.Id, T0);
         state.Session.Add(T0);
         Assert.Null(state.Record(log, T0));              // a session that didn't pass is written when it ends
         Assert.False(state.EndSession(log, T0.AddMinutes(1)).Passed);
-        Assert.Equal(new[] { "a", "b" }, logged().Select(r => r.Checkpoint));
+        Assert.Equal(new[] { "a", "b" }, logged().Select(r => r.Segment));
     }
 
     [Fact]
@@ -828,7 +912,20 @@ public class StreakRoundTests
         Assert.Equal(new[] { "arb" }, state.Rounds.Keys);
         Assert.Empty(state.Rounds["arb"].Order);
         Assert.Empty(state.Rounds["arb"].Sessions);
-        Assert.Null(state.Session);   // no list or checkpoint
+        Assert.Null(state.Session);   // no list or segment
+    }
+
+    [Fact]
+    public void A_session_saved_when_segments_were_called_checkpoints_goes_on()
+    {
+        using var dir = new TempDir();
+        string path = Path.Combine(dir.Path, "state.yaml");
+        File.WriteAllText(path, "Session:\n  List: arb\n  Checkpoint: Huge Mess\n  Best: 2\n");
+        var state = StreakSessionState.Load(path);
+        Assert.Equal(("Huge Mess", 2), (state.Session.Segment, state.Session.Best));
+        state.Save(path, T0);
+        Assert.DoesNotContain("Checkpoint", File.ReadAllText(path));
+        Assert.Equal("Huge Mess", StreakSessionState.Load(path).Session.Segment);
     }
 }
 
@@ -839,24 +936,24 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("logs", "arb.csv");
-        var pass = new SessionResult { Round = "2027-01-04 17:00", Checkpoint = "huge mess", Goal = "2:08.000", LimitMinutes = 51, Target = 3, Best = 3, ReachedTarget = true, Minutes = 27.25, Started = T0, Ended = T0.AddMinutes(30) };
-        var fail = new SessionResult { Round = "2027-01-04 17:00", Checkpoint = "suite, the \"big\" one", Goal = "0:50.500", LimitMinutes = 20, Target = 3, Best = 2, OverTime = true, Minutes = 21, Started = T0, Ended = T0.AddMinutes(25) };
+        var pass = new SessionResult { Round = "2027-01-04 17:00", Segment = "huge mess", Goal = "2:08.000", LimitMinutes = 51, Target = 3, Best = 3, ReachedTarget = true, Minutes = 27.25, Started = T0, Ended = T0.AddMinutes(30) };
+        var fail = new SessionResult { Round = "2027-01-04 17:00", Segment = "suite, the \"big\" one", Goal = "0:50.500", LimitMinutes = 20, Target = 3, Best = 2, OverTime = true, Minutes = 21, Started = T0, Ended = T0.AddMinutes(25) };
         StreakLog.Append(log, pass);
         StreakLog.Append(log, fail);
         var rows = StreakLog.Read(log);
         Assert.Equal(2, rows.Count);
         Assert.Equal(("pass", "", "27.25"), (rows[0]["result"], rows[0]["reasons"], rows[0]["time (min)"]));
-        Assert.Equal(("suite, the \"big\" one", "fail", "over time limit; streak below target"), (rows[1]["checkpoint"], rows[1]["result"], rows[1]["reasons"]));
+        Assert.Equal(("suite, the \"big\" one", "fail", "over time limit; streak below target"), (rows[1]["segment"], rows[1]["result"], rows[1]["reasons"]));
 
         string html = StreakLog.Html("arb", log);
         Assert.Contains("2027-01-04 17:00 to 2027-01-04 18:30", html);
         Assert.Contains("2 segments, 1 passed", html);
         Assert.Contains("&quot;big&quot;", html);
 
-        var list = new StreakList { Name = "arb", LimitTimes = 24, Checkpoints = { new StreakCheckpoint { Name = "huge mess", Goal = "2:08.000" }, new StreakCheckpoint { Name = "0m", Goal = "0:57.000" } } };
+        var list = new StreakList { Name = "arb", LimitTimes = 24, Segments = { new StreakSegment { Name = "huge mess", Goal = "2:08.000" }, new StreakSegment { Name = "0m", Goal = "0:57.000" } } };
         var round = new StreakRound { Order = { "0m", "huge mess" }, Sessions = { pass } };
         var copied = StreakLog.CopyRows(list, round).Split('\n');
-        Assert.Equal("checkpoint\tgoal\tlimit (min)\tresult\tbest streak\ttime (min)\treasons", copied[0]);
+        Assert.Equal("segment\tgoal\tlimit (min)\tresult\tbest streak\ttime (min)\treasons", copied[0]);
         Assert.Equal("0m\t0:57.000\t22\t\t\t\t", copied[1]);
         Assert.Equal("huge mess\t2:08.000\t51\tpass\t3/3\t27.3\t", copied[2]);
     }
@@ -866,11 +963,11 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("logs", "arb.csv");
-        SessionResult R(string round, string checkpoint) => new() { Round = round, Checkpoint = checkpoint, Goal = "1:00.000", Target = 3, Best = 1, Started = T0, Ended = T0 };
+        SessionResult R(string round, string segment) => new() { Round = round, Segment = segment, Goal = "1:00.000", Target = 3, Best = 1, Started = T0, Ended = T0 };
         StreakLog.Append(log, R("2027-01-04 17:00", "a"));
         StreakLog.Append(log, R("2027-01-05 09:00", "named 2027-01-04 17:00"));   // its line has the other round's id
         StreakLog.Append(log, R("2027-01-04 17:00", "b"));
-        Assert.Equal(new[] { "a", "b" }, StreakLog.RoundSessions(log, "2027-01-04 17:00").Select(r => r.Checkpoint));
+        Assert.Equal(new[] { "a", "b" }, StreakLog.RoundSessions(log, "2027-01-04 17:00").Select(r => r.Segment));
         Assert.Empty(StreakLog.RoundSessions(dir.File("logs", "missing.csv"), "2027-01-04 17:00"));
     }
 
@@ -879,12 +976,25 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
-        File.WriteAllText(log, "round,checkpoint,result,time (min)\n2027-01-04 17:00,a,pass,12.5\n");
+        File.WriteAllText(log, "round,segment,result,time (min)\n2027-01-04 17:00,a,pass,12.5\n");
         Assert.Null(StreakLog.Sessions(log)[0].Result.Played);
-        StreakLog.Append(log, new SessionResult { Round = "2027-01-04 17:00", Checkpoint = "b", Minutes = 3, Played = 8.25, Started = T0, Ended = T0 });
-        Assert.Equal(new[] { "round,checkpoint,result,time (min),played (min),method,best run", "2027-01-04 17:00,a,pass,12.5", "2027-01-04 17:00,b,fail,3.00,8.25,streaks," }, File.ReadAllLines(log));
+        StreakLog.Append(log, new SessionResult { Round = "2027-01-04 17:00", Segment = "b", Minutes = 3, Played = 8.25, Tries = 7, Started = T0, Ended = T0 });
+        Assert.Equal(new[] { "round,segment,result,time (min),played (min),method,best run,tries", "2027-01-04 17:00,a,pass,12.5", "2027-01-04 17:00,b,fail,3.00,8.25,streaks,,7" }, File.ReadAllLines(log));
         Assert.Equal(new double?[] { null, 8.25 }, StreakLog.Sessions(log).Select(e => e.Result.Played));
+        Assert.Equal(new int?[] { null, 7 }, StreakLog.Sessions(log).Select(e => e.Result.Tries));
         Assert.All(StreakLog.Sessions(log), e => Assert.Equal(PracticeMethod.Streaks, e.Result.Method));
+    }
+
+    [Fact]
+    public void An_older_logs_checkpoints_are_segments()
+    {
+        using var dir = new TempDir();
+        string log = Path.Combine(dir.Path, "arb.csv");
+        File.WriteAllText(log, "round,checkpoint,result\n2027-01-04 17:00,a,pass\n");
+        Assert.Equal("a", Assert.Single(StreakLog.Sessions(log)).Result.Segment);
+        StreakLog.Append(log, new SessionResult { Round = "2027-01-04 17:00", Segment = "b", Started = T0, Ended = T0 });
+        Assert.StartsWith("round,segment,result,", File.ReadAllLines(log)[0]);
+        Assert.Equal(new[] { "a", "b" }, StreakLog.Sessions(log).Select(e => e.Result.Segment));
     }
 
     [Fact]
@@ -892,17 +1002,25 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
-        SessionResult R(PracticeMethod method, long? best) => new() { Round = "2027-01-04 17:00", Method = method, Checkpoint = "a", Goal = "1:00.000", Target = 1, BestRun = best, Started = T0, Ended = T0 };
+        SessionResult R(PracticeMethod method, long? best) => new() { Round = "2027-01-04 17:00", Method = method, Segment = "a", Goal = "1:00.000", Target = 1, BestRun = best, Tries = 4, Started = T0, Ended = T0 };
         StreakLog.Append(log, R(PracticeMethod.Streaks, null));
         StreakLog.Append(log, R(PracticeMethod.RankPass, StreakTime.Parse("1:01.234")));
         var pass = Assert.Single(StreakLog.RoundSessions(log, "2027-01-04 17:00", PracticeMethod.RankPass));
         Assert.Equal(StreakTime.Parse("1:01.234"), pass.BestRun);
         Assert.Null(Assert.Single(StreakLog.RoundSessions(log, "2027-01-04 17:00")).BestRun);
         string html = StreakLog.Html("arb", log);
-        Assert.Contains("<h2>Rank pass, 2027-01-04 17:00", html);
-        Assert.Contains("<h2>Streaks, 2027-01-04 17:00", html);
-        var list = new StreakList { Name = "arb", Method = PracticeMethod.RankPass, Checkpoints = { new StreakCheckpoint { Name = "a", Goal = "1:00.000" } } };
-        Assert.Equal("a\t1:00.000\tfail\t1:01.234\t0.0", StreakLog.CopyRows(list, new StreakRound { Order = { "a" }, Sessions = { pass } }).Split('\n')[1]);
+        Assert.Contains("<h1>arb History</h1>", html);   // for both methods
+        Assert.Contains("<td>1:01.234</td><td>4</td>", html);
+        string Table(string method) => html.Split("<h2>").Single(t => t.StartsWith(method + ", 2027-01-04 17:00"));
+        foreach (string column in new[] { "Limit", "Best", "Reason" })
+        {
+            Assert.Contains($"<th>{column}</th>", Table("Streaks"));
+            Assert.DoesNotContain($"<th>{column}</th>", Table("Rank pass"));
+        }
+        foreach (string method in new[] { "Streaks", "Rank pass" })
+            Assert.Equal(Table(method).Split("<th>").Length, Table(method).Split("<td").Length);
+        var list = new StreakList { Name = "arb", Method = PracticeMethod.RankPass, Segments = { new StreakSegment { Name = "a", Goal = "1:00.000" } } };
+        Assert.Equal("a\t1:00.000\tfail\t1:01.234\t0.0\t4", StreakLog.CopyRows(list, new StreakRound { Order = { "a" }, Sessions = { pass } }).Split('\n')[1]);
     }
 
     [Fact]
@@ -910,7 +1028,7 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
-        File.WriteAllText(log, "round,checkpoint,result,reasons,best streak,target,time (min),extra\r\n"
+        File.WriteAllText(log, "round,segment,result,reasons,best streak,target,time (min),extra\r\n"
             + "2027-01-04 17:00,a,pass,,3,3,12.5,kept\r\n\r\n"
             + "2027-01-04 17:00,b,fail,,1,3,,\r\n"
             + "2027-01-04 17:00,c,fail,over time limit,3,3,30.0,\r\n");
@@ -920,7 +1038,7 @@ public class StreakLogTests
         Assert.Equal((3, 12.5), (entries[0].Result.Best, entries[0].Result.Minutes));
 
         Assert.Null(StreakLog.Put(log, entries[1].Line, null));          // removed; the other lines stay as written
-        Assert.Equal(new[] { "round,checkpoint,result,reasons,best streak,target,time (min),extra", entries[0].Line, entries[2].Line },
+        Assert.Equal(new[] { "round,segment,result,reasons,best streak,target,time (min),extra", entries[0].Line, entries[2].Line },
             File.ReadAllLines(log));
         var again = entries[2].Result;
         again.Best = 5;
@@ -950,9 +1068,9 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
-        File.WriteAllText(log, "round,checkpoint,result\n2027-01-04 17:00,huge mess,pass\n2027-01-04 17:00,\"broken,fail\n");
+        File.WriteAllText(log, "round,segment,result\n2027-01-04 17:00,huge mess,pass\n2027-01-04 17:00,\"broken,fail\n");
         var rows = StreakLog.Read(log);
-        Assert.Equal(("huge mess", "pass", ""), (rows[0]["checkpoint"], rows[0]["result"], rows[0]["goal"]));
+        Assert.Equal(("huge mess", "pass", ""), (rows[0]["segment"], rows[0]["result"], rows[0]["goal"]));
         Assert.Contains("huge mess", StreakLog.Html("arb", log));
     }
 
@@ -961,13 +1079,13 @@ public class StreakLogTests
     {
         using var dir = new TempDir();
         string log = dir.File("arb.csv");
-        var first = new SessionResult { Round = "2027-01-04 17:00", Checkpoint = "huge mess", Target = 3, Best = 3, ReachedTarget = true, Started = T0, Ended = T0 };
+        var first = new SessionResult { Round = "2027-01-04 17:00", Segment = "huge mess", Target = 3, Best = 3, ReachedTarget = true, Started = T0, Ended = T0 };
         StreakLog.Append(log, first);
         File.WriteAllLines(log, File.ReadAllLines(log).Skip(1));   // the header removed by hand
-        Assert.Equal("huge mess", Assert.Single(StreakLog.Sessions(log)).Result.Checkpoint);
-        StreakLog.Append(log, new SessionResult { Round = first.Round, Checkpoint = "suite", Target = 3, Started = T0, Ended = T0 });
-        Assert.StartsWith("round,checkpoint,", File.ReadAllLines(log)[0]);
-        Assert.Equal(new[] { "huge mess", "suite" }, StreakLog.Sessions(log).Select(e => e.Result.Checkpoint));
+        Assert.Equal("huge mess", Assert.Single(StreakLog.Sessions(log)).Result.Segment);
+        StreakLog.Append(log, new SessionResult { Round = first.Round, Segment = "suite", Target = 3, Started = T0, Ended = T0 });
+        Assert.StartsWith("round,segment,", File.ReadAllLines(log)[0]);
+        Assert.Equal(new[] { "huge mess", "suite" }, StreakLog.Sessions(log).Select(e => e.Result.Segment));
     }
 }
 
@@ -1072,12 +1190,12 @@ public class RankSheetTests
     [Fact]
     public void A_time_reaches_the_best_rank_its_at_least_as_fast_as()
     {
-        var list = new StreakList { Method = PracticeMethod.RankPass, DefaultRank = "Pink", Checkpoints = { new StreakCheckpoint { Name = "Start to RTM", Chapter = "1A" } } };
+        var list = new StreakList { Method = PracticeMethod.RankPass, DefaultRank = "Pink", Segments = { new StreakSegment { Name = "Start to RTM", Chapter = "1A" } } };
         StreakLists.ApplyRanks(list, RankSheet.Parse(Csv));
-        var cp = list.Checkpoints[0];
-        Assert.Equal(new[] { "Gold", "Gold", "Pink", "Pink", "Purple 1", null }, new[] { 30, 38.4, 38.401, 38.8, 39.5, 39.6 }.Select(s => cp.RankOf(T(s))));
+        var segment = list.Segments[0];
+        Assert.Equal(new[] { "Gold", "Gold", "Pink", "Pink", "Purple 1", null }, new[] { 30, 38.4, 38.401, 38.8, 39.5, 39.6 }.Select(s => segment.RankOf(T(s))));
         StreakLists.ApplyRanks(list, null);
-        Assert.Null(cp.RankOf(T(30)));                                            // no sheet
+        Assert.Null(segment.RankOf(T(30)));                                            // no sheet
     }
 
     [Fact]
@@ -1100,7 +1218,7 @@ public class RankSheetTests
 
     const string Segments = @"Id: arb
 Title: All Red Berries
-Checkpoints:
+Segments:
 - Name: Start to RTM
   Chapter: 1A
   Start: Start
@@ -1150,7 +1268,7 @@ Checkpoints:
     }
 
     [Fact]
-    public void Without_a_default_rank_only_the_checkpoints_own_goals_count()
+    public void Without_a_default_rank_only_the_segments_own_goals_count()
     {
         foreach (string off in new[] { "", "Methods:\n  Streaks: { Goal: Custom }\n" })
         {

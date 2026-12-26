@@ -67,7 +67,7 @@ public class StreakCategory
     public string Sheet { get; set; } = "";
     public CategoryDefaults Defaults { get; set; } = new();
     public List<RouteChoice> Routes { get; set; } = new();
-    public List<CategorySegment> Checkpoints { get; set; } = new();
+    public List<CategorySegment> Segments { get; set; } = new();
 
     public static StreakCategory Parse(string yaml)
     {
@@ -77,8 +77,8 @@ public class StreakCategory
         c.Defaults.TimeLimit ??= "";
         c.Routes = (c.Routes ?? new()).Where(r => r != null).ToList();
         foreach (var r in c.Routes) { r.Choice ??= ""; r.Default ??= ""; r.Options ??= new(); }
-        c.Checkpoints = (c.Checkpoints ?? new()).Where(s => s != null).ToList();
-        foreach (var s in c.Checkpoints) s.FillEmpty();
+        c.Segments = (c.Segments ?? new()).Where(s => s != null).ToList();
+        foreach (var s in c.Segments) s.FillEmpty();
         return c;
     }
 
@@ -89,16 +89,16 @@ public class StreakCategory
         void Check(bool ok, string what) { if (!ok) problems.Add($"{Id}: {what}"); }
         Check(Id.Length > 0 && Title.Length > 0, "no Id or Title");
         Check(Defaults.TimeLimit.Length == 0 || StreakValues.Times(Defaults.TimeLimit) != null, $"TimeLimit '{Defaults.TimeLimit}'");
-        var names = Checkpoints.Select(s => s.Name).ToList();
+        var names = Segments.Select(s => s.Name).ToList();
         foreach (var dup in names.GroupBy(n => n).Where(g => g.Count() > 1)) problems.Add($"{Id}: {dup.Key} twice");
-        foreach (var s in Checkpoints)
+        foreach (var s in Segments)
         {
             string at = $"{s.Name}: ";
             Check(s.Name.Length > 0 && s.Chapter.Length > 0, at + "no Name or Chapter");
             Check(s.Start.Length > 0 || s.StartRoom.Length > 0, at + "no Start or StartRoom");
             Check(s.Offset.Length == 0 || StreakValues.Seconds(s.Offset) != null, at + $"Offset '{s.Offset}'");
             Check(s.Limit.Length == 0 || StreakValues.Minutes(s.Limit) != null, at + $"Limit '{s.Limit}'");
-            Check(s.Timer.Length == 0 || StreakCheckpoint.ParseTimer(s.Timer) != null, at + $"Timer '{s.Timer}'");
+            Check(s.Timer.Length == 0 || StreakSegment.ParseTimer(s.Timer) != null, at + $"Timer '{s.Timer}'");
             Check(s.Rooms.Length == 0 || StreakValues.Rooms(s.Rooms) != null, at + $"Rooms '{s.Rooms}'");
             Check(s.Played.Length == 0 || StreakValues.YesNo(s.Played) != null, at + $"Played '{s.Played}'");
             Check(s.Quicksave.Length == 0 || shippedQuicksaves.Contains(s.Quicksave), at + $"no shipped quicksave '{s.Quicksave}'");

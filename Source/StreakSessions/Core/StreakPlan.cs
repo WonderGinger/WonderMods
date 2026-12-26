@@ -78,7 +78,7 @@ public class StreakPlan
         {
             Check(s.Goal, v => v.Trim().Length == 0 || StreakTime.Parse(v) != null || RankSheet.IsRank(v), $"{name}: Goal");
             Check(s.Played, v => StreakValues.YesNo(v) != null, $"{name}: Played");
-            Check(s.Timer, v => StreakCheckpoint.ParseTimer(v) != null, $"{name}: Timer");
+            Check(s.Timer, v => StreakSegment.ParseTimer(v) != null, $"{name}: Timer");
             Check(s.Rooms, v => StreakValues.Rooms(v) != null, $"{name}: Rooms");
         }
         return plan;

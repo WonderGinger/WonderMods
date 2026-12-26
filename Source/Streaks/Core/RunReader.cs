@@ -16,6 +16,9 @@ public class RunReader
     bool running;
     long last;
 
+    /// The last run that ended, until the next one starts.
+    public Run? Ended { get; private set; }
+
     /// `stopped`: the level keeps no more time, as at the end of a chapter.
     public RunReader(Func<bool> completed, Func<long> roomTime, Func<bool> stopped)
     {
@@ -29,6 +32,7 @@ public class RunReader
     {
         running = true;
         last = 0;
+        Ended = null;
     }
 
     /// Every frame in a level: the run that finished on it, if one did.
@@ -49,19 +53,25 @@ public class RunReader
         if (!running) return null;
         if (completed()) return Finish();   // on the very frame it finished
         running = false;
-        return roomTime() == 0 ? null : new Run(false, 0);
+        if (roomTime() != 0) Ended = new Run(false, 0);
+        return Ended;
     }
 
     /// Forgets the run: nothing counts until the next one starts.
-    public void Cancel() => running = false;
+    public void Cancel()
+    {
+        running = false;
+        Ended = null;
+    }
 
     // The finish has the time of the frame before it, and the timer counts one frame more;
     // further off, the frame before wasn't seen. A level that stopped has the final time.
-    Run Finish()
+    Run? Finish()
     {
         running = false;
         long time = roomTime();
-        if (stopped()) return new Run(true, time);
-        return new Run(true, time - last <= StreakTime.FrameTicks ? last : time - StreakTime.FrameTicks);
+        if (!stopped()) time = time - last <= StreakTime.FrameTicks ? last : time - StreakTime.FrameTicks;
+        Ended = new Run(true, time);
+        return Ended;
     }
 }

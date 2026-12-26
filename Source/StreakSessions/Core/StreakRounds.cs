@@ -19,40 +19,42 @@ public class StreakRound
 
     [YamlIgnore] public string Id => StreakTime.Stamp(Started);
 
-    /// The list's checkpoints in this round's order; ones added to the list since go last.
-    public List<StreakCheckpoint> Ordered(StreakList list)
+    /// The list's segments in this round's order; ones added to the list since go last.
+    public List<StreakSegment> Ordered(StreakList list)
     {
-        var byName = list.Checkpoints.ToDictionary(c => c.Name);
+        var byName = list.Segments.ToDictionary(c => c.Name);
         var ordered = Order.Where(byName.ContainsKey).Select(n => byName[n]).ToList();
-        ordered.AddRange(list.Checkpoints.Where(c => !Order.Contains(c.Name)));
+        ordered.AddRange(list.Segments.Where(c => !Order.Contains(c.Name)));
         return ordered;
     }
 
-    /// The checkpoint's latest session in this round, if it was played.
-    public SessionResult Latest(string checkpoint) => Sessions.LastOrDefault(s => s.Checkpoint == checkpoint);
+    /// The segment's latest session in this round, if it was played.
+    public SessionResult Latest(string segment) => Sessions.LastOrDefault(s => s.Segment == segment);
 
-    /// The session a checkpoint's result comes from: the latest, or in a rank pass the one with
+    /// The session a segment's result comes from: the latest, or in a rank pass the one with
     /// the fastest run.
-    public SessionResult Standing(StreakCheckpoint cp)
+    public SessionResult ResultOf(StreakSegment segment)
     {
-        var latest = Latest(cp.Name);
+        var latest = Latest(segment.Name);
         if (latest is not { Method: PracticeMethod.RankPass }) return latest;
-        return Sessions.Where(s => s.Checkpoint == cp.Name).Reverse()
-            .OrderByDescending(s => s.Meets(cp.GoalTicks)).ThenBy(s => s.BestRun ?? long.MaxValue).First();
+        return Sessions.Where(s => s.Segment == segment.Name).Reverse()
+            .OrderByDescending(s => s.Meets(segment.GoalTicks)).ThenBy(s => s.BestRun ?? long.MaxValue).First();
     }
 
-    /// Whether the checkpoint is passed at its goal as it is now.
-    public bool Passed(StreakCheckpoint cp) => Standing(cp)?.Meets(cp.GoalTicks) == true;
+    /// The segment's result at its goal as it is now; null if it wasn't played.
+    public Standing StandingOf(StreakSegment segment) => ResultOf(segment) is { } result ? Standing.Of(result, segment.GoalTicks) : null;
 
-    /// How many checkpoints the round has, were played, and are passed.
-    public (int Checkpoints, int Played, int Passed) Progress(StreakList list)
+    public bool Passed(StreakSegment segment) => StandingOf(segment)?.Passed == true;
+
+    /// How many segments the round has, were played, and are passed.
+    public (int Segments, int Played, int Passed) Progress(StreakList list)
     {
         var ordered = Ordered(list);
         return (ordered.Count, ordered.Count(c => Latest(c.Name) != null), ordered.Count(Passed));
     }
 
     /// The next segment to play after this one, going round: not passed, and with a goal.
-    public StreakCheckpoint Next(StreakList list, string after)
+    public StreakSegment Next(StreakList list, string after)
     {
         var ordered = Ordered(list);
         int at = ordered.FindIndex(c => c.Name == after);
@@ -60,21 +62,21 @@ public class StreakRound
             .FirstOrDefault(c => c.GoalTicks != null && !Passed(c));
     }
 
-    /// An estimate of the time left to pass the round: the time limits of the checkpoints not
+    /// An estimate of the time left to pass the round: the time limits of the segments not
     /// passed yet (a failed one needs a new session). The running session counts what it has
-    /// left, or nothing once passed. Checkpoints without a limit are only counted.
+    /// left, or nothing once passed. Segments without a limit are only counted.
     public (TimeSpan Left, int ToPass, int NoLimit) Remaining(StreakList list, StreakSession running, DateTime now)
     {
         var left = TimeSpan.Zero;
         int toPass = 0, noLimit = 0;
-        foreach (var cp in Ordered(list))
+        foreach (var segment in Ordered(list))
         {
-            var session = running?.Round == Id && running.Checkpoint == cp.Name ? running : null;
-            bool passed = session is { IsRankPass: false } ? session.Reached && !session.OverTime(now) : Passed(cp);
+            var session = running?.Round == Id && running.Segment == segment.Name ? running : null;
+            bool passed = session is { IsRankPass: false } ? Standing.Of(session, now).Passed : Passed(segment);
             if (passed) continue;
             toPass++;
             if (session?.Left(now) is TimeSpan l && l > TimeSpan.Zero) left += l;
-            else if (cp.LimitMinutes(list.LimitTimes) is int m) left += TimeSpan.FromMinutes(m);
+            else if (segment.LimitMinutes(list.LimitTimes) is int m) left += TimeSpan.FromMinutes(m);
             else noLimit++;
         }
         return (left, toPass, noLimit);
@@ -144,7 +146,7 @@ public class StreakSessionState
         {
             s.Chapter ??= "";
             s.Room ??= "";
-            if (string.IsNullOrEmpty(s.List) || string.IsNullOrEmpty(s.Checkpoint)) state.Session = null;
+            if (string.IsNullOrEmpty(s.List) || string.IsNullOrEmpty(s.Segment)) state.Session = null;
         }
         // the game was closed, or crashed, since
         state.Session?.Pause(PauseReason.Left, state.Saved);

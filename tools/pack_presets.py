@@ -43,12 +43,12 @@ def setting(text, name):
 
 
 def segments(text):
-    """The entries under Checkpoints: a dict per segment of its keys (value, line), with the
+    """The entries under Segments: a dict per segment of its keys (value, line), with the
     line where it ends."""
     lines = text.split('\n')
     out, current, inside = [], None, False
     for i, line in enumerate(lines):
-        if re.match(r'^Checkpoints:', line):
+        if re.match(r'^Segments:', line):
             inside = True
             continue
         if not inside or line.lstrip().startswith('#') or not line.strip():
@@ -96,9 +96,9 @@ def recorded(streaks):
 
 def plan(streaks, quicksaves, categories=CATEGORIES):
     """What to change: {category file: {segment name: {field: value}}} and {packed file: source}."""
-    texts = [p.read_text(encoding='utf-8') for p in categories.glob('*.yaml')]
-    ids = {setting(t, 'Id') for t in texts}
-    shipped = {field(seg, 'Quicksave') for t in texts for seg in segments(t)}
+    texts = {p: p.read_text(encoding='utf-8') for p in sorted(categories.glob('*.yaml'))}
+    ids = {setting(t, 'Id') for t in texts.values()}
+    shipped = {field(seg, 'Quicksave') for t in texts.values() for seg in segments(t)}
     mine = {k: row for k, row in recorded(streaks).items() if k[0] in ids}
     files = {}
     for (category, _, name), row in mine.items():
@@ -117,8 +117,7 @@ def plan(streaks, quicksaves, categories=CATEGORIES):
             raise PackError(f'{other} and {source} would both be named {packed}.qs: rename one')
         row['packed'] = packed
     changes = {}
-    for path in sorted(categories.glob('*.yaml')):
-        text = path.read_text(encoding='utf-8')
+    for path, text in texts.items():
         category = setting(text, 'Id')
         for seg in segments(text):
             chapter, name = field(seg, 'Chapter').upper(), field(seg, 'Name')

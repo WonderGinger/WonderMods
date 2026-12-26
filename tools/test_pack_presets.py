@@ -18,7 +18,7 @@ Routes:
   Options:
     In three pieces: [Downdraft]
   Default: In three pieces
-Checkpoints:
+Segments:
 # ── Summit
 - Name: 500m
   Chapter: 7A
@@ -31,7 +31,7 @@ Checkpoints:
 """
 ANY = """Id: any%
 Title: Any%
-Checkpoints:
+Segments:
 - Name: 500m
   Chapter: 7A
   Start: 500 M

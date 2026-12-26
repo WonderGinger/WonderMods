@@ -11,18 +11,20 @@ public class SessionResult
     /// The round's id (its start).
     public string Round { get; set; } = "";
     public PracticeMethod Method { get; set; }
-    public string Checkpoint { get; set; } = "";
+    public string Segment { get; set; } = "";
     public string Goal { get; set; } = "";
     public int? LimitMinutes { get; set; }
     public int Target { get; set; }
     /// The fastest finished run, as the goal counts it; null without one.
     public long? BestRun { get; set; }
     public int Best { get; set; }
+    /// Runs up to the target, or all of them if it wasn't reached; null in logs from before it was written.
+    public int? Tries { get; set; }
     public bool ReachedTarget { get; set; }
     public bool OverTime { get; set; }
     /// Minutes on the clock: to the pass, or to the end.
     public double Minutes { get; set; }
-    /// Minutes played in all, pauses left out; null in logs from before it was written.
+    /// Minutes played, pauses and what comes after a pass's last run left out; null in logs from before it was written.
     public double? Played { get; set; }
     public DateTime Started { get; set; }
     public DateTime Ended { get; set; }
@@ -58,7 +60,9 @@ public class StreakSession
     public string List { get; set; } = "";
     public PracticeMethod Method { get; set; }
     public string Round { get; set; } = "";
-    public string Checkpoint { get; set; } = "";
+    public string Segment { get; set; } = "";
+    /// Segment, in a state file from before it was called that.
+    public string Checkpoint { set => Segment = value; }
     public string Goal { get; set; } = "";
     public long GoalTicks { get; set; }
     public long OffsetTicks { get; set; }
@@ -81,6 +85,10 @@ public class StreakSession
     /// Time played when the clock started, and when the target was reached.
     public long? ClockAt { get; set; }
     public long? ReachedAt { get; set; }
+    /// Runs when the target was reached.
+    public int? ReachedRuns { get; set; }
+    /// Time played when the last run ended.
+    public long LastRunAt { get; set; }
 
     public int Streak { get; set; }
     public int Best { get; set; }
@@ -101,13 +109,13 @@ public class StreakSession
 
     readonly Stack<(int Streak, int Best, long? BestRun, long? Clock, long? Reached)> undo = new();
 
-    public static StreakSession Start(StreakList list, StreakCheckpoint cp, string round, DateTime now, bool clockRightAway = false) => new()
+    public static StreakSession Start(StreakList list, StreakSegment segment, string round, DateTime now) => new()
     {
-        List = list.Name, Method = list.Method, Round = round, Checkpoint = cp.Name, Goal = cp.GoalText,
-        GoalTicks = cp.GoalTicks ?? throw new ArgumentException($"{cp.Name} has no goal"),
-        OffsetTicks = StreakTime.Seconds(cp.Offset), Target = Math.Max(1, list.Target),
-        LimitMinutes = cp.LimitMinutes(list.LimitTimes), Started = now,
-        ClockRightAway = clockRightAway, Chapter = cp.Chapter, Room = cp.StartRoom, Timer = cp.RoomTimer,
+        List = list.Name, Method = list.Method, Round = round, Segment = segment.Name, Goal = segment.GoalText,
+        GoalTicks = segment.GoalTicks ?? throw new ArgumentException($"{segment.Name} has no goal"),
+        OffsetTicks = StreakTime.Seconds(segment.Offset), Target = Math.Max(1, list.Target),
+        LimitMinutes = segment.LimitMinutes(list.LimitTimes), Started = now,
+        ClockRightAway = list.ClockRightAway, Chapter = segment.Chapter, Room = segment.StartRoom, Timer = segment.RoomTimer,
     };
 
     // ---- time -------------------------------------------------------------------------
@@ -190,7 +198,9 @@ public class StreakSession
         Streak++;
         ClockAt ??= PlayedAt(now);
         Best = Math.Max(Best, Streak);
-        if (Streak >= Target) ReachedAt ??= PlayedAt(now);
+        if (Streak < Target || Reached) return;
+        ReachedAt = PlayedAt(now);
+        ReachedRuns = Runs;
     }
 
     public void Reset(DateTime now)
@@ -204,6 +214,7 @@ public class StreakSession
         if (undo.Count == 0) return false;
         Runs--;
         (Streak, Best, BestRun, ClockAt, ReachedAt) = undo.Pop();
+        if (!Reached) ReachedRuns = null;
         return true;
     }
 
@@ -211,13 +222,14 @@ public class StreakSession
     {
         Begin(now);
         Runs++;
+        LastRunAt = PlayedAt(now);
         undo.Push((Streak, Best, BestRun, ClockAt, ReachedAt));
     }
 
     public SessionResult Finish(DateTime now) => new()
     {
-        Round = Round, Method = Method, Checkpoint = Checkpoint, BestRun = BestRun, Goal = Goal, LimitMinutes = LimitMinutes, Target = Target,
-        Best = Best, ReachedTarget = Reached, OverTime = OverTime(now), Minutes = Math.Round(Elapsed(now).TotalMinutes, 2),
-        Played = Math.Round(Played(now).TotalMinutes, 2), Started = Started, Ended = now,
+        Round = Round, Method = Method, Segment = Segment, BestRun = BestRun, Goal = Goal, LimitMinutes = LimitMinutes, Target = Target,
+        Best = Best, Tries = ReachedRuns ?? Runs, ReachedTarget = Reached, OverTime = OverTime(now), Minutes = Math.Round(Elapsed(now).TotalMinutes, 2),
+        Played = Math.Round((Reached ? TimeSpan.FromTicks(LastRunAt) : Played(now)).TotalMinutes, 2), Started = Started, Ended = now,
     };
 }

@@ -20,6 +20,9 @@ public static class StreakSessionMenus
     /// playing (not over Mod Options, whose own menu is under them).
     record Place(Scene Scene, Action Back, Level Level);
 
+    static SessionRunner Runner => StreakSessionsManager.Runner;
+    static StreakPlans Plans => StreakSessionsManager.Plans;
+
     // ---- Mod Options → Wonder Mods ------------------------------------------------------
 
     public static void AddOptions(TextMenu options)
@@ -50,7 +53,7 @@ public static class StreakSessionMenus
     /// reopens it on Back.
     public static void AddPauseButton(Level level, TextMenu menu, bool minimal)
     {
-        if (!StreakSessionsManager.Active && !StreakSessionsManager.Used) return;
+        if (Runner.Session == null && !StreakSessionsManager.Used) return;
         var button = new TextMenu.Button(Dialog.Clean(DialogIds.PracticeId));
         button.Pressed(() =>
         {
@@ -79,7 +82,7 @@ public static class StreakSessionMenus
     static void Open(Place place)
     {
         StreakSessionsManager.Reload();
-        if (StreakSessionsManager.Active) OpenSession(place);
+        if (Runner.Session != null) OpenSession(place);
         else OpenPractice(place);
     }
 
@@ -146,45 +149,39 @@ public static class StreakSessionMenus
 
     static Color RankColor(string rank) => rank != null && TierColors.TryGetValue(rank, out var c) ? c : Color.White;
 
-    /// "passed in 27:14" in green, or "failed, best 2/3" / "failed, over time" in red; for a
-    /// rank pass "not passed, best 1:08.400".
-    static (string, Color) ResultText(SessionResult s) => s.Passed
-        ? (T("RESULT_PASSED", StreakTime.Clock(TimeSpan.FromMinutes(s.Minutes))), Passed)
-        : s.Method == PracticeMethod.RankPass
-        ? (s.BestRun is long run ? T("RESULT_NOT_PASSED_BEST", StreakTime.Short(run)) : T("RESULT_NOT_PASSED"), Failed)
-        : (s.OverTime ? T("RESULT_OVER") : T("RESULT_FAILED", s.Best, s.Target), Failed);
+    /// ResultText in green when it's passed, else in red.
+    static (string, Color) Colored(Standing s) => (ResultText(s), s.Passed ? Passed : Failed);
 
     /// The session's segment shows how it's going, until its result is written.
-    static (string Text, Color Color) Result(StreakList list, StreakRound round, StreakCheckpoint cp)
+    static (string Text, Color Color) Result(StreakList list, StreakRound round, StreakSegment segment)
     {
-        if (StreakSessionsManager.Session is { Recorded: false } s && s.Method == list.Method && s.Round == round.Id && s.Checkpoint == cp.Name)
+        if (Runner.Session is { Recorded: false } s && s.Method == list.Method && s.Round == round.Id && s.Segment == segment.Name)
         {
-            string standing = s.IsRankPass ? Tries(s) : $"{s.Streak}/{s.Target}";
-            return s.Counting ? (T("RESULT_PLAYING", standing), Color.White) : (T("RESULT_PAUSED", standing), Paused);
+            string going = s.IsRankPass ? Tries(Standing.Of(s, DateTime.Now)) : $"{s.Streak}/{s.Target}";
+            return s.Counting ? (T("RESULT_PLAYING", going), Color.White) : (T("RESULT_PAUSED", going), Paused);
         }
-        if (round.Standing(cp) is not SessionResult r) return ("", Color.White);
-        bool passed = round.Passed(cp);
-        if (r.Method == PracticeMethod.RankPass)
-            return r.BestRun is long run ? (passed ? T("RESULT_PASSED_RUN", StreakTime.Short(run)) : StreakTime.Short(run), RankColor(cp.RankOf(run))) : ResultText(r);
-        return r.Passed && !passed ? (T("RESULT_NOT_PASSED"), Failed) : ResultText(r);   // passed at an easier goal
+        if (round.StandingOf(segment) is not { } standing) return ("", Color.White);
+        if (standing is { IsRankPass: true, BestRun: long run })
+            return (standing.Passed ? T("RESULT_PASSED_RUN", StreakTime.Short(run)) : StreakTime.Short(run), RankColor(segment.RankOf(run)));
+        return Colored(standing);
     }
 
     /// The rank of a rank pass's best run, for under its result.
-    static string ResultRank(StreakRound round, StreakCheckpoint cp) =>
-        round.Standing(cp) is { Method: PracticeMethod.RankPass, BestRun: long run } ? cp.RankOf(run) : null;
+    static string ResultRank(StreakRound round, StreakSegment segment) =>
+        round.StandingOf(segment) is { IsRankPass: true, BestRun: long run } ? segment.RankOf(run) : null;
 
     /// In its rank's colour, or white for a typed time.
-    static (string, Color) Goal(StreakCheckpoint cp) => cp.GoalTicks is long goal ? (StreakTime.Short(goal), RankColor(cp.RankName)) : (T("NO_GOAL"), Color.Gray);
+    static (string, Color) Goal(StreakSegment segment) => segment.GoalTicks is long goal ? (StreakTime.Short(goal), RankColor(segment.RankName)) : (T("NO_GOAL"), Color.Gray);
 
-    static (string, Color) Limit(StreakList list, StreakCheckpoint cp) =>
-        cp.GoalTicks != null && cp.LimitMinutes(list.LimitTimes) is int m ? (T("MINUTES", m), Color.White) : ("", Color.White);
+    static (string, Color) Limit(StreakList list, StreakSegment segment) =>
+        segment.GoalTicks != null && segment.LimitMinutes(list.LimitTimes) is int m ? (T("MINUTES", m), Color.White) : ("", Color.White);
 
     /// "1:32.500 Indigo 3, 37 min" under a segment's name.
-    static MenuLine GoalLine(StreakList list, StreakCheckpoint cp)
+    static MenuLine GoalLine(StreakList list, StreakSegment segment)
     {
-        var pieces = new List<(string, Color)> { Goal(cp) };
-        if (cp.RankName != null) pieces.Add((" " + cp.RankName, RankColor(cp.RankName)));
-        if (Limit(list, cp) is { Item1.Length: > 0 } limit) pieces.Add((", " + limit.Item1, Color.White));
+        var pieces = new List<(string, Color)> { Goal(segment) };
+        if (segment.RankName != null) pieces.Add((" " + segment.RankName, RankColor(segment.RankName)));
+        if (Limit(list, segment) is { Item1.Length: > 0 } limit) pieces.Add((", " + limit.Item1, Color.White));
         return new MenuLine(pieces.ToArray());
     }
 
@@ -215,14 +212,14 @@ public static class StreakSessionMenus
 
         if (list == null) menu.Add(NoLists());
         else AddProblems(menu, list);
-        if (StreakSessionsManager.Session is { } s)
-            Row("SESSION", (s.Paused == PauseReason.None ? s.Checkpoint : T("SESSION_PAUSED", s.Checkpoint), s.Paused == PauseReason.None ? Color.White : Paused), _ => OpenSession(place));
+        if (Runner.Session is { } s)
+            Row("SESSION", s.Counting ? (s.Segment, Color.White) : (T("SESSION_PAUSED", s.Segment), Paused), _ => OpenSession(place));
         if (list != null)
         {
             foreach (var method in new[] { PracticeMethod.RankPass, PracticeMethod.Streaks })
             {
                 if (StreakSessionsManager.InMethod(method) is not { } shown) continue;
-                var (count, _, passed) = shown.Error != null ? default : StreakSessionsManager.Round(shown).Progress(shown);
+                var (count, _, passed) = shown.Error != null ? default : Runner.Round(shown).Progress(shown);
                 Row(MethodKey(method), (shown.Error != null ? "" : T("PROGRESS", passed, count), count > 0 && passed == count ? Passed : Color.White), back =>
                 {
                     StreakSessionsManager.Choose(shown.Name, method);
@@ -251,25 +248,25 @@ public static class StreakSessionMenus
         {
             menu.Add(new MenuLine(list.DisplayName));
             AddProblems(menu, list);
-            var round = StreakSessionsManager.Round(list);
+            var round = Runner.Round(list);
             var (count, _, passed) = round.Progress(list);
-            var (left, toPass, noLimit) = round.Remaining(list, StreakSessionsManager.SessionList == list ? StreakSessionsManager.Session : null, DateTime.Now);
+            var (left, toPass, noLimit) = round.Remaining(list, Runner.List == list ? Runner.Session : null, DateTime.Now);
             menu.Add(toPass == 0 && count > 0 ? new MenuLine((T("ALL_PASSED"), Passed))
                 : new MenuLine(noLimit > 0 || left == TimeSpan.Zero ? T("PROGRESS", passed, count) : T("PROGRESS_LEFT", passed, count, TimeLeft(left))));
 
             var ranks = new ColoredSlider(T("GOAL"), i => i == 0 ? T("CUSTOM") : RankOptions[i], 0, RankOptions.Length - 1, RankIndex(list), i => RankColor(RankOptions[i]));
             menu.Add(ranks.Change(i =>
             {
-                StreakSessionsManager.EditPlan(list, plan => plan.Method(list.Method).Goal = RankOptions[i]);
+                Plans.Edit(list, plan => plan.Method(list.Method).Goal = RankOptions[i]);
                 menu.RemoveSelf();
                 OpenList(place, back, goal: true);
             }));
-            if (goal || select == null && list.Checkpoints.All(c => c.GoalTicks == null)) at = menu.Items.Count - 1;
+            if (goal || select == null && list.Segments.All(c => c.GoalTicks == null)) at = menu.Items.Count - 1;
             menu.Add(Button("HISTORY", () => { menu.RemoveSelf(); OpenHistory(place.Scene, Reopen); }));
             menu.Add(Button("START_OVER", () =>
             {
                 menu.RemoveSelf();
-                Confirm(place.Scene, "START_OVER", T("PROGRESS", passed, count), () => { StreakSessionsManager.StartOver(list); Reopen(); }, Reopen);
+                Confirm(place.Scene, "START_OVER", T("PROGRESS", passed, count), () => { Runner.StartOver(list); Reopen(); }, Reopen);
             }));
             menu.Add(new TextMenu.SubHeader("", false));
 
@@ -279,17 +276,17 @@ public static class StreakSessionMenus
             var rows = new List<RowButton> { RowButton.Heading(T("SEGMENT"), limits ? headings : headings[..2]) };
             menu.Add(rows[0]);
             int first = menu.Items.Count, unplayed = -1;
-            foreach (var cp in round.Ordered(list))
+            foreach (var segment in round.Ordered(list))
             {
-                (string, Color)[] cells = { Result(list, round, cp), Goal(cp), Limit(list, cp) };
-                var row = new RowButton(cp.Name, limits ? cells : cells[..2]);
-                row.Pressed(() => Play(place, menu, list, cp, () => OpenList(place, back, cp.Name)));
+                (string, Color)[] cells = { Result(list, round, segment), Goal(segment), Limit(list, segment) };
+                var row = new RowButton(segment.Name, limits ? cells : cells[..2]);
+                row.Pressed(() => Play(place, menu, list, segment, () => OpenList(place, back, segment.Name)));
                 rows.Add(row);
                 menu.Add(row);
-                if (cp.Name == select) at = menu.Items.Count - 1;
-                if (unplayed < 0 && round.Latest(cp.Name) == null) unplayed = menu.Items.Count - 1;
-                string reached = ResultRank(round, cp);   // the ranks under the result and the goal
-                RowSubtext.Add(menu, row, cp.Chapter, (0, reached ?? "", RankColor(reached)), (1, cp.RankName ?? "", RankColor(cp.RankName)));
+                if (segment.Name == select) at = menu.Items.Count - 1;
+                if (unplayed < 0 && round.Latest(segment.Name) == null) unplayed = menu.Items.Count - 1;
+                string reached = ResultRank(round, segment);   // the ranks under the result and the goal
+                RowSubtext.Add(menu, row, segment.Chapter, (0, reached ?? "", RankColor(reached)), (1, segment.RankName ?? "", RankColor(segment.RankName)));
             }
             if (at < 0) at = unplayed >= 0 ? unplayed : count > 0 ? first : -1;
             RowButton.Align(rows);
@@ -308,69 +305,69 @@ public static class StreakSessionMenus
 
     /// Starts a segment, asking first if that ends a session with a streak in progress; the
     /// session's own opens its page. The menu stays if it can't be started.
-    static void Play(Place place, TextMenu menu, StreakList list, StreakCheckpoint cp, Action back)
+    static void Play(Place place, TextMenu menu, StreakList list, StreakSegment segment, Action back)
     {
-        var s = StreakSessionsManager.Session;
-        if (s != null && s.List == list.Name && s.Method == list.Method && s.Checkpoint == cp.Name)
+        var s = Runner.Session;
+        if (s != null && s.List == list.Name && s.Method == list.Method && s.Segment == segment.Name)
         {
             menu.RemoveSelf();
             OpenSession(place);
         }
-        else if (s is { HasProgress: true, IsRankPass: false } && cp.GoalTicks != null)
+        else if (s is { HasProgress: true, IsRankPass: false } && segment.GoalTicks != null)
         {
             menu.RemoveSelf();
-            Confirm(place.Scene, "END_SESSION", T("END_DETAIL", s.Checkpoint, s.Best, s.Target), () => { if (!StreakSessionsManager.Start(list, cp)) back(); }, back);
+            Confirm(place.Scene, "END_SESSION", T("END_DETAIL", s.Segment, s.Best, s.Target), () => { if (!Runner.Start(list, segment)) back(); }, back);
         }
-        else StreakSessionsManager.Start(list, cp);
+        else Runner.Start(list, segment);
     }
 
     // ---- the session ------------------------------------------------------------------
 
     static void OpenSession(Place place)
     {
-        if (StreakSessionsManager.Session is not { } s) { OpenPractice(place); return; }
-        var list = StreakSessionsManager.SessionList;
-        var cp = StreakSessionsManager.Segment;
-        var menu = Page(s.Checkpoint, place.Back);
+        if (Runner.Session is not { } s) { OpenPractice(place); return; }
+        var list = Runner.List;
+        var segment = Runner.Segment;
+        var menu = Page(s.Segment, place.Back);
         void Close(Action next) { menu.RemoveSelf(); next(); }
         void Reopen() => Close(() => OpenSession(place));
         // back to the game, or to this screen when that isn't possible from here
         void Resume() { if (place.Level != null) place.Level.Unpause(); else Reopen(); }
 
-        if (cp != null) menu.Add(GoalLine(list, cp));
-        AddStanding(menu, s);
-        if ((s.Reached || s.IsRankPass) && StreakSessionsManager.Next is { } next)
+        if (segment != null) menu.Add(GoalLine(list, segment));
+        AddStanding(menu, Standing.Of(s, DateTime.Now));
+        if ((s.Reached || s.IsRankPass) && Runner.Next is { } next)
         {
             var button = new RowButton(T("NEXT_SEGMENT"), (next.Name, Color.White));
-            button.Pressed(() => { if (!StreakSessionsManager.StartNext()) Reopen(); });
+            button.Pressed(() => { if (!Runner.StartNext()) Reopen(); });
             menu.Add(button);
         }
         if (s.Paused != PauseReason.None)
             menu.Add(Button("CONTINUE_SESSION", () =>
             {
-                if (StreakSessionsManager.Continue()) return;
-                if (StreakSessionsManager.Session?.Counting == true) Resume();
+                if (Runner.Continue()) return;
+                if (Runner.Session?.Counting == true) Resume();
                 else Reopen();
             }));
         else if (!s.Reached && !s.IsRankPass)   // a rank pass has no clock to stop
-            menu.Add(Button("PAUSE_SESSION", () => { StreakSessionsManager.Pause(); Reopen(); }));
+            menu.Add(Button("PAUSE_SESSION", () => { Runner.Pause(); Reopen(); }));
         menu.Add(Button("END_SESSION", () =>
         {
-            if (!StreakSessionsManager.End()) { Reopen(); return; }
+            if (!Runner.End()) { Reopen(); return; }
             StreakSessionsManager.Choose(s.List, s.Method);
-            Close(() => OpenList(place, () => OpenPractice(place), s.Checkpoint));
+            Close(() => OpenList(place, () => OpenPractice(place), s.Segment));
         }));
         menu.Add(Button("PRACTICE_MENU", () => Close(() => OpenPractice(place))));
-        if (cp != null)
+        if (segment != null)
         {
             menu.Add(new TextMenu.SubHeader("", false));
-            Info(menu, "QUICKSAVE", cp.StartQuicksave.Length > 0 ? (cp.StartQuicksave, Color.White) : (T("NONE"), Color.Gray));
+            Info(menu, "QUICKSAVE", segment.StartQuicksave.Length > 0 ? (segment.StartQuicksave, Color.White) : (T("NONE"), Color.Gray));
             if (s.Timer != null)
             {
-                Info(menu, "ROOM_TIMER", (SessionTimer.Describe(s.Timer), Color.White));
-                var timer = StreakSessionsManager.NewTimer;
-                var button = new RowButton(T("CHANGE_SETUP"), (timer != null ? SessionTimer.Describe(timer) : "", Color.White)) { Disabled = timer == null };
-                void Change() { if (StreakSessionsManager.ChangeSetup()) Resume(); else OpenSession(place); }
+                Info(menu, "ROOM_TIMER", (TimerText(s.Timer), Color.White));
+                var timer = Runner.NewTimer;
+                var button = new RowButton(T("CHANGE_SETUP"), (timer != null ? TimerText(timer) : "", Color.White)) { Disabled = timer == null };
+                void Change() { if (Runner.ChangeSetup()) Resume(); else OpenSession(place); }
                 button.Pressed(() => Close(() =>
                 {
                     if (s.Streak == 0) Change();
@@ -382,26 +379,19 @@ public static class StreakSessionMenus
         Show(place.Scene, menu);
     }
 
-    /// "1/3, best 2, 24:10 left" or "5 tries, best 1:08.400", or "passed in 12:50"; then why it's paused, if it is.
-    static void AddStanding(TextMenu menu, StreakSession s)
+    /// "1/3, best 2, 24:10 left" or "5 tries, best 1:08.400", or "passed in 12:50, best 4"; then why it's paused, if it is.
+    static void AddStanding(TextMenu menu, Standing s)
     {
-        var now = DateTime.Now;
-        if (s.Reached && !s.OverTime(now)) menu.Add(new MenuLine((T("RESULT_PASSED", StreakTime.Clock(s.Elapsed(now))), Passed)));
+        if (s.Passed)
+            menu.Add(new MenuLine(Colored(s), (", " + T("STANDING_BEST", s.IsRankPass ? StreakTime.Short(s.BestRun ?? 0) : s.Best), Color.White)));
         else
         {
             var pieces = new List<(string, Color)> { (s.IsRankPass ? Tries(s) : T("STREAK", s.Streak, s.Target, s.Best), Color.White) };
-            if (s.Left(now) is TimeSpan left)
+            if (s.Left is TimeSpan left)
                 pieces.Add(left < TimeSpan.Zero ? (", " + T("OVER_TIME"), Failed) : (", " + T("LEFT", StreakTime.Clock(left)), Color.White));
             menu.Add(new MenuLine(pieces.ToArray()));
         }
-        if (s.Paused == PauseReason.None) return;
-        menu.Add(new MenuLine((T(s.Paused switch
-        {
-            PauseReason.RoomTimer => "PAUSED_ROOM_TIMER",
-            PauseReason.EndPoint => "PAUSED_END_POINT",
-            PauseReason.Room => "PAUSED_ROOM",
-            _ => "PAUSED",
-        }), Paused)));
+        if (s.Paused != PauseReason.None) menu.Add(new MenuLine((PausedText(s.Paused), Paused)));
     }
 
     // ---- Settings ---------------------------------------------------------------------
@@ -413,7 +403,7 @@ public static class StreakSessionMenus
         var menu = Page(T("SETTINGS"), back);
         if (StreakSessionsManager.MenuList is { } list)
         {
-            var lists = StreakSessionsManager.Lists.Where(l => l.Method == list.Method).ToList();
+            var lists = Plans.Lists.Where(l => l.Method == list.Method).ToList();
             var chosen = new TextMenu.Slider(T("LIST"), i => lists[i].DisplayName, 0, lists.Count - 1, Math.Max(0, lists.IndexOf(list)));
             chosen.Change(i =>
             {
@@ -451,7 +441,7 @@ public static class StreakSessionMenus
     {
         if (StreakSessionsManager.InMethod(method) is not { } list) return;
         // each change replaces the list
-        void Edit(Action<MethodSettings> edit) => StreakSessionsManager.EditPlan(StreakSessionsManager.InMethod(method), plan => edit(plan.Method(method)));
+        void Edit(Action<MethodSettings> edit) => Plans.Edit(StreakSessionsManager.InMethod(method), plan => edit(plan.Method(method)));
         menu.Add(new TextMenu.SubHeader(MethodName(method), false));
         if (method == PracticeMethod.Streaks)
         {
@@ -478,14 +468,14 @@ public static class StreakSessionMenus
             var options = choice.Options.Keys.ToList();
             if (options.Count == 0) continue;
             menu.Add(new TextMenu.Slider(choice.Choice, i => options[i], 0, options.Count - 1, Math.Max(0, options.IndexOf(picked)))
-                .Change(i => { StreakSessionsManager.PickRoute(StreakSessionsManager.MenuList, choice, options[i]); Reopen(); }));
+                .Change(i => { Plans.PickRoute(StreakSessionsManager.MenuList, choice, options[i]); Reopen(); }));
         }
         string chapter = null;
-        foreach (var cp in list.All)
+        foreach (var segment in list.All)
         {
-            if (cp.Chapter != chapter) menu.Add(new TextMenu.SubHeader(chapter = cp.Chapter, false));
-            string name = cp.Name;
-            menu.Add(new TextMenu.OnOff(name, cp.Played).Change(on => StreakSessionsManager.SetPlayed(StreakSessionsManager.MenuList, name, on)));
+            if (segment.Chapter != chapter) menu.Add(new TextMenu.SubHeader(chapter = segment.Chapter, false));
+            string name = segment.Name;
+            menu.Add(new TextMenu.OnOff(name, segment.Played).Change(on => Plans.SetPlayed(StreakSessionsManager.MenuList, name, on)));
         }
         Show(scene, menu, selection);
     }
@@ -503,7 +493,7 @@ public static class StreakSessionMenus
         menu.Add(new MenuLine($"{list.DisplayName}, {MethodName(list.Method)}"));
         menu.Add(Button("OPEN_IN_BROWSER", () => StreakSessionsManager.OpenHistory(list)));
         menu.Add(Button("COPY_RESULTS", () => StreakSessionsManager.CopyResults(list)));
-        var history = StreakSessionsManager.History(list);
+        var history = Runner.History(list);
         if (history.Count == 0) menu.Add(new MenuLine(T("NO_RESULTS")));
         else
         {
@@ -511,7 +501,7 @@ public static class StreakSessionMenus
             var rows = new List<RowButton> { RowButton.Heading(T("SEGMENT"), T("RESULT"), T("PLAYED")) };
             foreach (var (line, result) in history)
             {
-                var row = new RowButton(result.Checkpoint, ResultText(result), (Day(result.Ended), Color.White));
+                var row = new RowButton(result.Segment, Colored(Standing.Of(result)), (Day(result.Ended), Color.White));
                 row.Pressed(() => Go(b => OpenResult(scene, list, line, result, b)));
                 rows.Add(row);
             }
@@ -527,18 +517,18 @@ public static class StreakSessionMenus
     /// session only.
     static void OpenResult(Scene scene, StreakList list, string line, SessionResult result, Action back)
     {
-        var menu = Page(result.Checkpoint, back);
-        Info(menu, "RESULT", ResultText(result));
+        var menu = Page(result.Segment, back);
+        Info(menu, "RESULT", Colored(Standing.Of(result)));
         if (result.Method == PracticeMethod.Streaks) Info(menu, "BEST", ($"{result.Best}/{result.Target}", Color.White));
         if (result.BestRun is long run) Info(menu, "BEST_RUN", (StreakTime.Short(run), Color.White));
         Info(menu, "GOAL", (result.Goal, Color.White));
         if (result.LimitMinutes is int limit) Info(menu, "LIMIT", (T("MINUTES", limit), Color.White));
         Info(menu, "PLAYED", (T("FROM_TO", Day(result.Started), Day(result.Ended)), Color.White));
-        if (StreakSessionsManager.IsRunning(line)) menu.Add(new MenuLine(T("STILL_PLAYING")));
+        if (Runner.IsRunning(line)) menu.Add(new MenuLine(T("STILL_PLAYING")));
         else menu.Add(Button("DELETE", () =>
         {
             menu.RemoveSelf();
-            Confirm(scene, "DELETE", $"{result.Checkpoint}, {ResultText(result).Item1}", () => { StreakSessionsManager.DeleteResult(list, line); back(); },
+            Confirm(scene, "DELETE", $"{result.Segment}, {ResultText(Standing.Of(result))}", () => { Runner.DeleteResult(list, line); back(); },
                 () => OpenResult(scene, list, line, result, back));
         }));
         Show(scene, menu);

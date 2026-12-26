@@ -14,7 +14,7 @@ Routes:
   Options:
     3000m: [3000m]
     3000m split: [Downdraft, Updraft, Nodraft]
-Checkpoints:
+Segments:
 
 # ── Prologue ────────────────────────────────────────────────────────────────
 # The room timer misses the untimed start of Prologue (1.037). Its end is timed with Skip Cutscene Split (Some Split Buttons).
