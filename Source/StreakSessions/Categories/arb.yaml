@@ -31,6 +31,7 @@ Segments:
   SheetRow: Granny
   Offset: 1.037 s
   Timer: current room
+  Played: no
   Rooms: 4
   StartRoom: '0'
   Quicksave: prologue-granny

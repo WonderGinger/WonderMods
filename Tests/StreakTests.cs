@@ -267,7 +267,7 @@ Segments:
             Assert.Empty(list.All.Where(c => c.RoomTimer == null || c.StartRoom == "" || c.ShippedQuicksave == "").Select(c => c.Name));
         }
         Assert.All(new[] { "arb.yaml", "any%.yaml" }.SelectMany(f => Shipped(f).Segments), s => Assert.Matches("^(Prologue|[1-9]A|[1-8][BC])$", s.Chapter));
-        Assert.Equal((39, 35), (StreakLists.Resolve(Shipped("arb.yaml"), new StreakPlan(), "arb").Segments.Count,
+        Assert.Equal((38, 34), (StreakLists.Resolve(Shipped("arb.yaml"), new StreakPlan(), "arb").Segments.Count,
             StreakLists.Resolve(Shipped("any%.yaml"), new StreakPlan(), "any%").Segments.Count));
     }
 
