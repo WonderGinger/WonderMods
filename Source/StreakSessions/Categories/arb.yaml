@@ -41,7 +41,7 @@ Segments:
   Chapter: 1A
   Start: Start
   Timer: current room
-  Rooms: 16
+  Rooms: 15
   StartRoom: '1'
   Quicksave: 1a-start
 - Name: Heart to RTM
@@ -70,7 +70,7 @@ Segments:
   Chapter: 1A
   Start: Chasm
   StartRoom: '9'
-  Timer: current room
+  Timer: next room
   Rooms: 10
   Quicksave: 1a-chasm-arb
 - Name: Crossing-2
@@ -95,7 +95,7 @@ Segments:
   Chapter: 2A
   Start: Start
   Timer: current room
-  Rooms: 12
+  Rooms: 24
   StartRoom: 'start'
   Quicksave: 2a-start
 - Name: Intervention
@@ -126,7 +126,7 @@ Segments:
   Start: Huge Mess
   StartRoom: '07-a'
   Timer: next room
-  Rooms: 37
+  Rooms: 38
   Quicksave: 3a-huge-mess
 - Name: Elevator Shaft
   Chapter: 3A
@@ -140,7 +140,7 @@ Segments:
   Start: Presidential Suite
   StartRoom: '02-d'
   Timer: next room
-  Rooms: 9
+  Rooms: 10
   Quicksave: 3a-presidential-suite
 
 # ── Golden Ridge (4A) ───────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ Segments:
   Start: Shrine
   StartRoom: 'a-09'
   Timer: next room
-  Rooms: 19
+  Rooms: 21
   Quicksave: 4a-shrine
 - Name: Old Trail
   Chapter: 4A
@@ -236,7 +236,7 @@ Segments:
   Chapter: 6A
   Start: Lake
   Timer: next room
-  Rooms: 5
+  Rooms: 6
   StartRoom: 'start'
   Quicksave: 6a-lake
 - Name: Hollows (cassette)
@@ -285,7 +285,7 @@ Segments:
   StartRoom: 'a-00'
   Offset: 5.508 s
   Timer: current room
-  Rooms: 12
+  Rooms: 11
   Quicksave: 7a-start
 - Name: 500m
   Chapter: 7A
@@ -320,7 +320,7 @@ Segments:
   Start: 2500 M
   StartRoom: 'e-13'
   Timer: next room
-  Rooms: 12
+  Rooms: 16
   Quicksave: 7a-2500m
 - Name: 2500m-2
   Chapter: 7A
@@ -334,7 +334,7 @@ Segments:
   Start: 2500 M
   StartRoom: 'e-13'
   Timer: next room
-  Rooms: 14
+  Rooms: 18
   Quicksave: 7a-2500m
 - Name: Downdraft
   Chapter: 7A
@@ -370,9 +370,9 @@ Segments:
 - Name: Into the Core
   Chapter: 8A
   Start: Into the Core
-  StartRoom: 'a-03'
+  StartRoom: '02'
   Timer: next room
-  Rooms: 12
+  Rooms: 11
   Quicksave: 8a-into-the-core
 - Name: Hot and Cold
   Chapter: 8A
@@ -387,7 +387,7 @@ Segments:
   StartRoom: 'c-04'
   SheetRow: HotM Vertical
   Timer: next room
-  Rooms: 7
+  Rooms: 8
   Quicksave: 8a-hotm-1
 - Name: Heart of the Mountain (Horizontal)
   Chapter: 8A

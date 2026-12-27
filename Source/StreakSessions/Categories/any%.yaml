@@ -102,7 +102,7 @@ Segments:
   Start: Presidential Suite
   StartRoom: '02-d'
   Timer: next room
-  Rooms: 9
+  Rooms: 10
   Quicksave: 3a-presidential-suite
 
 # ── Golden Ridge (4A) ───────────────────────────────────────────────────────
@@ -192,7 +192,7 @@ Segments:
   Chapter: 6A
   Start: Lake
   Timer: next room
-  Rooms: 5
+  Rooms: 6
   StartRoom: 'start'
   Quicksave: 6a-lake
 - Name: Hollows (cassette)
