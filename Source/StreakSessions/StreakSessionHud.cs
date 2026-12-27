@@ -30,6 +30,7 @@ public class StreakSessionHud : Entity
     public StreakSessionHud()
     {
         Tag = Tags.HUD | Tags.Global | Tags.PauseUpdate | Tags.TransitionUpdate;
+        Depth = -99;   // over dialog like the game's timer, which is at -100
     }
 
     public static void AddTo(Level level) => level.Add(new StreakSessionHud());
