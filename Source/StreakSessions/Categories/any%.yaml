@@ -164,7 +164,7 @@ Segments:
   Start: Central Chamber
   StartRoom: 'a-02'
   Timer: next room
-  Rooms: 8
+  Rooms: 6
   Quicksave: 5b-central-chamber
 - Name: Through the Mirror
   Chapter: 5B
