@@ -174,6 +174,7 @@ public class SessionRunner
         SessionResult result = null;
         var list = List;
         if (!game.TryFile(LogPath(s.List), () => result = state.EndSession(LogPath(s.List), game.Now), "SAY_LOG_ERROR")) return false;
+        runs.Cancel();
         ReadResults(list);
         ReturnTimer();
         Save();
@@ -289,7 +290,9 @@ public class SessionRunner
             going = default;   // SpeedrunTool puts the old end points back in the same chapter
             if (s.Timer is { Rooms: > 0 }) game.ClearEndPoints();
         }
-        Check(s.Timer == null ? PauseReason.None : game.TimerProblem(s.Timer));
+        var needed = s.Timer;
+        if (needed is { Rooms: > 0 } && s.Counting && runs.Started) needed = needed with { Rooms = game.Timer.Rooms };
+        Check(needed == null ? PauseReason.None : game.TimerProblem(needed));
     }
 
     void Check(PauseReason timer)
@@ -310,7 +313,9 @@ public class SessionRunner
         BetweenRuns = false;
         if (state.Session is not { } s) return;
         Check(s.Paused is PauseReason.RoomTimer or PauseReason.EndPoint ? s.Paused : PauseReason.None);
-        if (s.Counting) s.Begin(game.Now);
+        if (!s.Counting) return;
+        if (state.TimerLoan is { } loan) game.SetTimer(loan.Set);
+        s.Begin(game.Now);
     }
 
     /// The savestate was cleared, which a new one also does first. A session that reached its
@@ -338,12 +343,22 @@ public class SessionRunner
         AfterChange(run.Completed && !counted ? T("SAY_SLOW", StreakTime.Short(time), StreakTime.Short(time - s.GoalTicks)) : null);
     }
 
+    /// The last run goes on after all.
+    public void OnReopened()
+    {
+        BetweenRuns = false;
+        if (TakeBack()) AfterChange(null);
+    }
+
     /// Takes the last run back.
     public void Undo()
     {
-        if (state.Session is { Counting: true } s && s.Undo())
-            AfterChange(s.IsRankPass ? Tries(Standing.Of(s, game.Now)) : T("SAY_UNDO", s.Streak, s.Target, s.Best));
+        if (!TakeBack()) return;
+        var s = state.Session;
+        AfterChange(s.IsRankPass ? Tries(Standing.Of(s, game.Now)) : T("SAY_UNDO", s.Streak, s.Target, s.Best));
     }
+
+    bool TakeBack() => state.Session is { Counting: true } s && s.Undo();
 
     void AfterChange(string message)
     {

@@ -9,9 +9,10 @@ public class RunReaderTests
     // a stand-in for SpeedrunTool's room timer
     bool completed, stopped;
     long time;
+    int rooms = 8;
     readonly RunReader runs;
 
-    public RunReaderTests() => runs = new RunReader(() => completed, () => time, () => stopped);
+    public RunReaderTests() => runs = new RunReader(() => completed, () => time, () => stopped, () => rooms);
 
     Run? PlayTo(long frames)
     {
@@ -142,5 +143,81 @@ public class RunReaderTests
         completed = true;
         Assert.Null(runs.Update());
         Assert.Null(runs.Interrupt());
+    }
+
+    Run? Finish(long frames)
+    {
+        PlayTo(frames);
+        completed = true;
+        time += Frame;
+        return runs.Update();
+    }
+
+    [Fact]
+    public void More_rooms_after_an_early_stop_let_the_run_go_on()
+    {
+        Savestate();
+        Finish(100);
+        Assert.False(runs.Reopen());
+        rooms = 10;
+        completed = false;
+        Assert.True(runs.Reopen());
+        Assert.Null(runs.Ended);
+        Assert.False(runs.Reopen());
+        Assert.Equal(new Run(true, 150 * Frame), Finish(150));
+    }
+
+    [Fact]
+    public void Loading_a_reopened_run_leaves_it_unfinished()
+    {
+        Savestate();
+        Finish(100);
+        rooms = 10;
+        completed = false;
+        runs.Reopen();
+        Assert.Equal(new Run(false, 0), runs.Interrupt());
+    }
+
+    [Fact]
+    public void More_rooms_after_the_end_end_the_run_again_then()
+    {
+        Savestate();
+        Finish(100);
+        foreach (int more in new[] { 9, 10 })
+        {
+            time += 30 * Frame;
+            rooms = more;
+            Assert.True(runs.Reopen());
+            long then = time;
+            time += Frame;
+            Assert.Equal(new Run(true, then), runs.Update());
+        }
+        Assert.False(runs.Reopen());
+    }
+
+    [Fact]
+    public void Rooms_changed_during_a_run_only_matter_to_the_timer()
+    {
+        Savestate();
+        PlayTo(50);
+        rooms = 6;
+        Assert.False(runs.Reopen());
+        Assert.Equal(new Run(true, 100 * Frame), Finish(100));
+        Assert.False(runs.Reopen());
+    }
+
+    [Fact]
+    public void Only_a_finished_run_reopens()
+    {
+        Savestate();
+        PlayTo(50);
+        runs.Interrupt();
+        rooms = 10;
+        Assert.False(runs.Reopen());
+        Savestate();
+        Finish(100);
+        runs.Cancel();
+        rooms = 8;
+        Assert.False(runs.Reopen());
     }
 }

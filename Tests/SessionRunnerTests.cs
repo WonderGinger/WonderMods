@@ -84,7 +84,7 @@ public sealed class SessionRunnerTests : IDisposable
     /// The mod starting, in the same folder: also what a restart of the game does.
     SessionRunner Open()
     {
-        runs = new RunReader(() => finished, () => roomTime, () => false);
+        runs = new RunReader(() => finished, () => roomTime, () => false, () => game.Timer.Rooms);
         var opened = new SessionRunner(game, runs, dir.Path, (name, method) => name != "arb" ? null : method == PracticeMethod.Streaks ? streaks : rankPass, Edit);
         opened.Load();
         opened.Leave();
@@ -254,6 +254,67 @@ public sealed class SessionRunnerTests : IDisposable
         game.TimerAvailable = false;
         Frame();
         Assert.Equal(PauseReason.RoomTimer, Paused);
+    }
+
+    [Fact]
+    public void The_room_count_can_change_during_a_run_and_comes_back_with_the_next_savestate()
+    {
+        Begin(streaks);
+        roomTime = 1_000_000;
+        game.Timer = Needed with { Rooms = 8 };
+        Frame();
+        Assert.Equal((PauseReason.None, 8), (Paused, game.Timer.Rooms));
+        Run("0:59");
+        runner.Undo();
+        Frame();
+        Assert.Equal(PauseReason.None, Paused);
+        Savestate();
+        Assert.Equal((PauseReason.None, Needed), (Paused, game.Timer));
+        roomTime = 1_000_000;
+        game.Timer = Needed with { Mode = SegmentTimer.CurrentRoom };
+        Frame();
+        Assert.Equal(PauseReason.RoomTimer, Paused);
+    }
+
+    [Fact]
+    public void A_count_changed_before_the_run_stays_a_reason_to_pause()
+    {
+        Begin(streaks);
+        game.Timer = Needed with { Rooms = 8 };
+        Frame();
+        roomTime = 1_000_000;
+        Frame();
+        Savestate();
+        Assert.Equal((PauseReason.RoomTimer, 8), (Paused, game.Timer.Rooms));
+    }
+
+    [Fact]
+    public void A_reopened_run_is_taken_back_with_its_pass()
+    {
+        Begin(streaks);
+        Run("0:59");
+        Run("0:40");
+        Assert.True(runner.Session.Reached);
+        game.Said();
+        runner.OnReopened();
+        Assert.Equal((false, 1, 1, false), (runner.Session.Reached, runner.Session.Streak, runner.Session.Runs, runner.BetweenRuns));
+        Assert.Empty(Logged);
+        Assert.Empty(game.Said());
+        Run("1:05");
+        Assert.Equal((0, 2), (runner.Session.Streak, runner.Session.Runs));
+    }
+
+    [Fact]
+    public void Giving_the_timer_back_reopens_nothing()
+    {
+        Begin(streaks);
+        roomTime = 1_000_000;
+        runs.Update();
+        finished = true;
+        Assert.NotNull(runs.Update());
+        runner.End();
+        Assert.NotEqual(Needed.Rooms, game.Timer.Rooms);
+        Assert.False(runs.Reopen());
     }
 
     [Fact]

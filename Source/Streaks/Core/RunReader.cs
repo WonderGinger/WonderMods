@@ -13,18 +13,24 @@ public class RunReader
     readonly Func<bool> completed;
     readonly Func<long> roomTime;
     readonly Func<bool> stopped;
+    readonly Func<int> rooms;
     bool running;
     long last;
+    int roomsAtEnd;
 
     /// The last run that ended, until the next one starts.
     public Run? Ended { get; private set; }
 
-    /// `stopped`: the level keeps no more time, as at the end of a chapter.
-    public RunReader(Func<bool> completed, Func<long> roomTime, Func<bool> stopped)
+    /// The timer has started since the last savestate.
+    public bool Started => roomTime() != 0;
+
+    /// `stopped`: the level keeps no more time, as at the end of a chapter. `rooms`: the room count.
+    public RunReader(Func<bool> completed, Func<long> roomTime, Func<bool> stopped, Func<int> rooms)
     {
         this.completed = completed;
         this.roomTime = roomTime;
         this.stopped = stopped;
+        this.rooms = rooms;
     }
 
     /// A savestate was made or loaded: the timer is at zero.
@@ -33,6 +39,17 @@ public class RunReader
         running = true;
         last = 0;
         Ended = null;
+    }
+
+    /// Reopens a finished run once the room count changes. The timer needs a frame to follow, so
+    /// Update is for the next one.
+    public bool Reopen()
+    {
+        if (Ended is not { Completed: true } || rooms() == roomsAtEnd) return false;
+        running = true;
+        last = roomTime();
+        Ended = null;
+        return true;
     }
 
     /// Every frame in a level: the run that finished on it, if one did.
@@ -69,6 +86,7 @@ public class RunReader
     Run? Finish()
     {
         running = false;
+        roomsAtEnd = rooms();
         long time = roomTime();
         if (!stopped()) time = time - last <= StreakTime.FrameTicks ? last : time - StreakTime.FrameTicks;
         Ended = new Run(true, time);

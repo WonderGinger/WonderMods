@@ -18,7 +18,7 @@ public static class StreakHooks
         typeof(SaveLoadIntegration).ModInterop();
         typeof(QuickToolsIntegration).ModInterop();
         saveLoadAction = SaveLoadIntegration.RegisterSaveLoadAction?.Invoke(
-            (_, level) => StreakManager.OnSaved(level), (_, level) => StreakManager.OnLoaded(level), StreakManager.OnCleared,
+            (_, level) => StreakManager.OnSavestate(level), (_, level) => StreakManager.OnSavestate(level), StreakManager.OnCleared,
             null, _ => StreakManager.Interrupt(), null);
     }
 

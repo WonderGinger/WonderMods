@@ -4,12 +4,11 @@ using Monocle;
 
 namespace Celeste.Mod.WonderMods.Streaks;
 
-/// Sends runs, and Undo, to the streak session, else to the free streak counter. A session
-/// counts a run when it finishes, the free counter when the savestate is loaded.
+/// Sends runs, and Undo, to the streak session, else to the free streak counter.
 public static class StreakManager
 {
     public static readonly RunReader Runs = new(() => RoomTimerIntegration.RoomTimerIsCompleted(), () => RoomTimerIntegration.GetRoomTime(),
-        () => Engine.Scene is Level { Completed: true } or Level { TimerStopped: true });
+        () => Engine.Scene is Level { Completed: true } or Level { TimerStopped: true }, () => StreakSessionsManager.Game.TimerToSave().Rooms);
 
     static SessionRunner Runner => StreakSessionsManager.Runner;
     static bool InSession => Runner.Session is { Parked: false };
@@ -19,7 +18,10 @@ public static class StreakManager
     public static void Update()
     {
         Runner.Update();
-        if (Engine.Scene is Level) Ended(Runs.Update());
+        if (Engine.Scene is not Level) return;
+        if (!Runs.Reopen()) Ended(Runs.Update());
+        else if (InSession) Runner.OnReopened();
+        else StreakCounter.UndoCount();
     }
 
     /// A load cuts the run short.
@@ -27,24 +29,15 @@ public static class StreakManager
 
     static void Ended(Run? run)
     {
-        if (run is not Run r || !InSession) return;
-        Runs.Cancel();   // counted here, not by the free counter
-        Runner.OnRun(r);
+        if (run is not Run r) return;
+        if (InSession) Runner.OnRun(r);
+        else if (!CounterOn || !StreakSessionsManager.Game.TimerOn()) Runs.Cancel();   // SpeedrunTool times while its timer is off too
+        else if (r.Completed) StreakCounter.Add();
+        else StreakCounter.ResetCount();
     }
 
-    /// The free counter counts the run the load ended, unless the room timer is off: SpeedrunTool
-    /// goes on timing without showing it.
-    public static void OnLoaded(Level level)
-    {
-        if (CounterOn && StreakSessionsManager.Game.TimerOn() && !InSession && Runs.Ended is Run r)
-        {
-            if (r.Completed) StreakCounter.Add();
-            else StreakCounter.ResetCount();
-        }
-        OnSaved(level);
-    }
-
-    public static void OnSaved(Level level)
+    /// A savestate was made or loaded.
+    public static void OnSavestate(Level level)
     {
         Runner.OnSavestate(SegmentStart.ChapterOf(level.Session.Area), level.Session.Level);
         Runs.Start();
@@ -60,7 +53,6 @@ public static class StreakManager
 
     public static void OnLevelExit(LevelExit.Mode mode)
     {
-        if (Runner.Session == null) return;
         switch (mode)
         {
             case LevelExit.Mode.Restart or LevelExit.Mode.GoldenBerryRestart:
@@ -78,6 +70,7 @@ public static class StreakManager
 
     public static void Undo()
     {
+        if (Runs.Ended != null) Runs.Cancel();
         if (InSession) Runner.Undo();
         else if (CounterOn) StreakCounter.UndoCount();
     }
